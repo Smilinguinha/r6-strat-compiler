@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>R6 Strat Compiler — Sites, Pick-Win Matrix &amp; Ban Advisor</title>
+  <meta name="description" content="Rainbow Six Siege strat compilation for every bombsite in the ranked pool, with operator synergies, a Pick-Win meta matrix and a ban advisor.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23801D26'/%3E%3Cpath d='M8 22V10h7a4 4 0 0 1 0 8h-3l5 4' stroke='%23E32D40' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo">R6</span>
+      <div>
+        <h1>Strat Compiler</h1>
+        <p class="sub">Y11S3 ranked pool · every bombsite · synergies · Pick-Win Matrix · ban advisor</p>
+      </div>
+    </div>
+    <nav class="tabs" id="tabs">
+      <a href="#strats" data-tab="strats">Strats</a>
+      <a href="#matrix" data-tab="matrix">Pick-Win Matrix</a>
+      <a href="#bans" data-tab="bans">Ban Advisor</a>
+      <a href="#lineup" data-tab="lineup">Synergy Builder</a>
+      <a href="#ops" data-tab="ops">Operators</a>
+      <a href="#data" data-tab="data">Data</a>
+    </nav>
+  </header>
+
+  <section class="banbar" aria-label="Banned operators">
+    <div class="banbar-label">
+      <strong>Banned</strong>
+      <span id="banCount" class="muted"></span>
+    </div>
+    <div id="banChips" class="chips"></div>
+    <div class="banbar-add">
+      <input id="banInput" list="opList" placeholder="Ban an operator…" autocomplete="off">
+      <datalist id="opList"></datalist>
+      <button id="banClear" class="ghost">Clear</button>
+    </div>
+  </section>
+
+  <main id="view" tabindex="-1"></main>
+
+  <div id="modal" class="modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true">
+      <button class="modal-x" data-action="close-modal" aria-label="Close">×</button>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <footer class="foot">
+    Fan-made planning tool, not affiliated with Ubisoft. Pick/win values are estimates. Paste your own stats in the <a href="#data">Data</a> tab.
+  </footer>
+
+  <script src="js/data/operators.js"></script>
+  <script src="js/data/maps-1.js"></script>
+  <script src="js/data/maps-2.js"></script>
+  <script src="js/data/maps-3.js"></script>
+  <script src="js/data/maps-4.js"></script>
+  <script src="js/data/positions.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

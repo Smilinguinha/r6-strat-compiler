@@ -158,7 +158,9 @@ function setSide(side){
   const y = window.scrollY;
   // In a game, flipping the side means "we're on the other side this round": flip the starting side.
   if (currentTab() === 'game' && S.game.map) S.game.start = other(S.game.start);
-  S.side = side; save(); renderSideSwitch(); render();
+  S.side = side; save();
+  document.body.classList.add('theme-anim'); // red ↔ grey ↔ blue fade; added here so page load doesn't animate
+  renderSideSwitch(); render();
   window.scrollTo(0, y); // stay where you were: flipping should feel instant
 }
 document.addEventListener('keydown', e => {
@@ -948,7 +950,4 @@ if (S.game.map && !MAP[S.game.map]) S.game.map = null;
 renderSideSwitch();
 renderBanBar();
 render();
-// Enable the red/blue accent fade only once the starting colours are resolved, so the page doesn't fade in on load.
-getComputedStyle(document.body).getPropertyValue('--signal');
-document.body.classList.add('theme-anim');
 })();

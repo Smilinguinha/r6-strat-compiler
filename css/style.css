@@ -30,9 +30,19 @@
 }
 body[data-side="atk"]{--deep:var(--red-deep); --signal:var(--red); --warn:#F2A3AB}
 body[data-side="def"]{--deep:var(--blue-deep); --signal:var(--blue); --warn:#8FBCF2}
-/* .theme-anim is added after the first paint, so loading the page doesn't fade in from blue. */
-body.theme-anim{transition:--deep .18s ease, --signal .18s ease, --warn .18s ease}
-/* Kept under prefers-reduced-motion: a colour cross-fade moves nothing on screen. */
+/* Side switch: the accent passes through neutral grey instead of blending red and blue into purple.
+ * .theme-anim is added on the first switch (not on load); changing data-side then swaps the animation and replays it.
+ * Kept under prefers-reduced-motion: a colour fade moves nothing on screen. */
+@keyframes to-atk{
+  0%{--deep:#1D4680;--signal:#2D80E3;--warn:#8FBCF2}
+  50%{--deep:#41454D;--signal:#8E939B;--warn:#C4C8CF}
+  100%{--deep:#801D26;--signal:#E32D40;--warn:#F2A3AB}}
+@keyframes to-def{
+  0%{--deep:#801D26;--signal:#E32D40;--warn:#F2A3AB}
+  50%{--deep:#41454D;--signal:#8E939B;--warn:#C4C8CF}
+  100%{--deep:#1D4680;--signal:#2D80E3;--warn:#8FBCF2}}
+body.theme-anim[data-side="atk"]{animation:to-atk .18s linear}
+body.theme-anim[data-side="def"]{animation:to-def .18s linear}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text)}
 body{font-size:14px;line-height:1.5}

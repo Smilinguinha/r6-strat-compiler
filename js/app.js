@@ -247,7 +247,7 @@ function siteCard(s, cur){
       ${s.verify ? '<span class="tag verify">Verify</span>' : ''}</div>
     <h3>${esc(s.n)}</h3>
     ${s.pos ? (S.side === 'atk'
-      ? `<div class="from">Attack from <b style="color:var(--crimson)">${esc(s.pos.atk.side)}</b></div>`
+      ? `<div class="from">Attack from <b style="color:var(--signal)">${esc(s.pos.atk.side)}</b></div>`
       : `<div class="from">Key spot <b style="color:var(--def)">${esc(s.pos.def[0][0])}</b></div>`) : ''}
     <div class="spread small muted"><span>Def strength</span><span>${sc.score.toFixed(1)}/10${sc.delta ? ` <b style="color:${sc.delta > 0 ? 'var(--good)' : 'var(--bad)'}">(${sc.delta > 0 ? '+' : ''}${sc.delta.toFixed(1)})</b>` : ''}</span></div>
     <div class="meter"><i style="width:${Math.max(4, Math.min(100, sc.score * 10))}%"></i></div>
@@ -444,7 +444,7 @@ function matrixSVG(data, side){
     const c = p.banned ? 'var(--bad)' : QUADS[p.q].color;
     return `<g class="pt" data-action="op-info" data-op="${esc(p.n)}" opacity="${p.banned ? .45 : 1}">
       <title>${esc(p.n)} — pick ${p.pr.toFixed(1)}% · win ${p.wr.toFixed(2)}%${p.synAdj ? ` (bans/synergy ${p.synAdj > 0 ? '+' : ''}${p.synAdj.toFixed(2)})` : ''}${p.banned ? ' · BANNED' : ''}</title>
-      <circle cx="${X(p.pr)}" cy="${Y(p.wr)}" r="${p.banned ? 5 : 6.5}" fill="${c}" stroke="${p.banned ? '#41454D' : p.q === 'over' ? '#E32D40' : p.q === 'avoid' ? '#6E737C' : '#0C0D0F'}" stroke-width="1.5"/>
+      <circle cx="${X(p.pr)}" cy="${Y(p.wr)}" r="${p.banned ? 5 : 6.5}" fill="${c}" stroke="${p.banned ? '#41454D' : p.q === 'over' ? '#2D80E3' : p.q === 'avoid' ? '#6E737C' : '#0C0D0F'}" stroke-width="1.5"/>
       ${p.banned ? `<text x="${X(p.pr)}" y="${Y(p.wr) + 3.5}" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">×</text>` : ''}
       ${label[p.n] || ''}</g>`;
   }).join('');

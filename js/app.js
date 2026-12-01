@@ -40,7 +40,8 @@ const defaults = {
   mxMap: 'all', mxSite: 'all', mxSyn: true,
   banMap: 'bank', banSite: 'none', banDefSite: 'auto',
   lineup: [], luSite: '',
-  opsAll: false, opsSort: 'tier'
+  opsAll: false, opsSort: 'tier',
+  game: {map: null, start: 'atk', round: 1, swapEvery: 3, myAtk: '', myDef: '', oppAtk: '', oppDef: '', site: {atk: '', def: ''}}
 };
 const store = (() => { try { const t = '__r6'; localStorage.setItem(t, t); localStorage.removeItem(t); return localStorage; } catch { const m = {}; return {getItem: k => m[k] ?? null, setItem: (k, v) => { m[k] = String(v); }}; } })();
 let S = Object.assign({}, defaults, safeParse(store.getItem(KEY)));
@@ -105,7 +106,7 @@ function effectiveLineup(core){
 const ICONS = R6.icons || {};
 function opThumb(n){
   const src = ICONS[n];
-  return src ? `<img class="thumb" src="${esc(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
+  return src ? `<img class="thumb" src="${esc(src)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : '';
 }
 function opChip(n, opts = {}){
   const o = OP[n]; if (!o) return `<span class="op">${esc(n)}</span>`;
@@ -155,6 +156,8 @@ function renderSideSwitch(){
 function setSide(side){
   if (side !== 'atk' && side !== 'def' || side === S.side) return;
   const y = window.scrollY;
+  // In a game, flipping the side means "we're on the other side this round": flip the starting side.
+  if (currentTab() === 'game' && S.game.map) S.game.start = other(S.game.start);
   S.side = side; save(); renderSideSwitch(); render();
   window.scrollTo(0, y); // stay where you were: flipping should feel instant
 }
@@ -169,7 +172,7 @@ document.addEventListener('keydown', e => {
 /* ============================================================
  * Router
  * ============================================================ */
-const VIEWS = {strats: viewStrats, matrix: viewMatrix, bans: viewBans, lineup: viewLineup, ops: viewOps, data: viewData};
+const VIEWS = {game: viewGame, strats: viewStrats, matrix: viewMatrix, bans: viewBans, lineup: viewLineup, ops: viewOps, data: viewData};
 function currentTab(){ const t = location.hash.slice(1); return VIEWS[t] ? t : 'strats'; }
 function render(){
   const t = currentTab();
@@ -182,8 +185,10 @@ function render(){
 /* Blurred, desaturated art of the map you're looking at, behind everything.
  * Tabs without a map context keep the last map shown. Cross-fades between two layers. */
 const MAP_IMG = R6.mapImages || {};
+const absUrl = p => new URL(p, document.baseURI).href; // CSS vars resolve url() against the stylesheet, so pass absolute URLs
 let bgMap = null, bgFront = 0;
 function mapForTab(t){
+  if (t === 'game') return S.game.map || bgMap;
   if (t === 'strats') return S.map;
   if (t === 'bans') return S.banMap;
   if (t === 'matrix') return S.mxMap !== 'all' ? S.mxMap : bgMap;
@@ -201,7 +206,6 @@ function updateMapBg(t){
   const show = () => { next.classList.add('on'); cur.classList.remove('on'); bgFront = 1 - bgFront; };
   if (!src){ next.style.backgroundImage = 'none'; show(); return; }
   const img = new Image();
-  img.referrerPolicy = 'no-referrer';
   img.onload = () => { if (bgMap !== id) return; next.style.backgroundImage = `url("${src}")`; show(); };
   img.onerror = () => { if (bgMap !== id) return; next.style.backgroundImage = 'none'; show(); };
   img.src = src;
@@ -644,6 +648,125 @@ function viewLineup(){
 }
 
 /* ============================================================
+ * Game mode: map → side → bans → bombsite → round plan
+ * ============================================================ */
+function gameSideFor(g, round){
+  const half = Math.floor((round - 1) / Math.max(1, g.swapEvery));
+  return half % 2 === 0 ? g.start : other(g.start);
+}
+/* Game bans ARE the ban bar while a game is running, so every tab adapts. */
+function applyGameBans(){
+  const g = S.game;
+  S.banned = [...new Set([g.myAtk, g.myDef, g.oppAtk, g.oppDef].filter(n => n && OP[n]))];
+  renderBanBar();
+}
+function gameStep(n, title, done, body, aside = ''){
+  return `<section class="panel gstep ${done ? 'done' : ''}">
+    <div class="spread"><h3><span class="gnum">${done ? '✓' : n}</span>${title}</h3>${aside}</div>
+    <div class="gbody">${body}</div></section>`;
+}
+function banSelect(action, side, val, exclude){
+  const opts = OPS.filter(o => o.s === side).map(o => `<option value="${esc(o.n)}" ${val === o.n ? 'selected' : ''} ${exclude.includes(o.n) && val !== o.n ? 'disabled' : ''}>${esc(o.n)}</option>`).join('');
+  return `<select data-action="${action}"><option value="">— none —</option>${opts}</select>`;
+}
+function viewGame(){
+  const g = S.game;
+  const map = g.map && MAP[g.map];
+
+  // Step 1 — map
+  const mapCards = `<div class="mapcards">${MAPS.map(m => `
+    <button class="mapcard ${g.map === m.id ? 'on' : ''}" data-action="g-map" data-id="${m.id}" style="${MAP_IMG[m.id] ? `--img:url('${esc(absUrl(MAP_IMG[m.id]))}')` : ''}">
+      <span class="mc-name">${esc(m.n)}</span>${m.pro ? '<span class="tag pro">Pro</span>' : ''}</button>`).join('')}</div>`;
+  if (!map) return `<div class="game">${gameStep(1, 'Pick the map', false, mapCards)}</div>`;
+
+  const side = gameSideFor(g, g.round);
+  if (S.side !== side){ S.side = side; renderSideSwitch(); }
+
+  // Scoreboard / round tracker
+  const nextSide = gameSideFor(g, g.round + 1);
+  const board = `<div class="panel scoreboard ${side}">
+    <div class="sb-map" style="${MAP_IMG[map.id] ? `--img:url('${esc(absUrl(MAP_IMG[map.id]))}')` : ''}"><span>${esc(map.n)}</span></div>
+    <div class="sb-mid">
+      <div class="sb-round">Round <b>${g.round}</b></div>
+      <div class="sb-side">You are <b class="${side}">${side === 'atk' ? 'ATTACKING' : 'DEFENDING'}</b></div>
+      <div class="small muted">${nextSide !== side ? `Sides swap after this round` : `Swap every ${g.swapEvery} rounds`}</div>
+    </div>
+    <div class="sb-actions">
+      <button class="btn small" data-action="g-round" data-v="-1" ${g.round <= 1 ? 'disabled' : ''}>◀ Prev</button>
+      <button class="btn small primary" data-action="g-round" data-v="1">Next round ▶</button>
+      <button class="btn small" data-action="flip-side" title="Swap sides now (S)">⇄ Swap now</button>
+      <button class="btn small ghost" data-action="g-reset">New game</button>
+    </div></div>`;
+
+  // Step 2 — side
+  const sideBody = `<div class="row">
+      <div class="seg">${['atk','def'].map(s => `<button class="${g.start === s ? 'on ' + s : ''}" data-action="g-start" data-v="${s}">Start on ${s === 'atk' ? 'Attack' : 'Defense'}</button>`).join('')}</div>
+      <label class="row small muted">Swap sides every <input type="number" min="1" max="12" value="${g.swapEvery}" data-action="g-swap" class="num"> rounds</label>
+    </div>`;
+
+  // Step 3 — bans
+  const taken = [g.myAtk, g.myDef, g.oppAtk, g.oppDef].filter(Boolean);
+  const top2 = bestDefSites(map).slice(0, 2).map(r => r.s);
+  const recDef = rankBans('def', map.sites, map.sites.map(s => s.pop)).filter(x => !taken.includes(x.n)).slice(0, 3);
+  const recAtk = rankBans('atk', top2, [2, 1]).filter(x => !taken.includes(x.n)).slice(0, 3);
+  const quick = (list, slot) => `<div class="quick">${list.map(x => `<button class="qbtn" data-action="g-ban" data-slot="${slot}" data-op="${esc(x.n)}" title="${esc(x.why.join(' · '))}">${opThumb(x.n) ? `<span class="qi">${opThumb(x.n)}</span>` : ''}${esc(x.n)} <span class="dim">${x.v.toFixed(1)}</span></button>`).join('')}</div>`;
+  const banCell = (label, slot, sideOf, val, rec) => `<div class="bancell ${sideOf}">
+      <div class="spread"><span class="small muted">${label}</span>${val ? opChip(val, {noBan:true}) : '<span class="dim small">not set</span>'}</div>
+      ${banSelect('g-ban-sel', sideOf, val, taken).replace('data-action="g-ban-sel"', `data-action="g-ban-sel" data-slot="${slot}"`)}
+      ${rec ? `<div class="small dim" style="margin-top:6px">Recommended</div>${quick(rec, slot)}` : ''}</div>`;
+  const bansBody = `<div class="bangrid">
+      <div><h4>Your bans</h4>
+        ${banCell('Attacker ban (protects your defense)', 'myAtk', 'atk', g.myAtk, recAtk)}
+        ${banCell('Defender ban (helps your attack)', 'myDef', 'def', g.myDef, recDef)}</div>
+      <div><h4>Opponent bans</h4>
+        ${banCell('Their attacker ban', 'oppAtk', 'atk', g.oppAtk, null)}
+        ${banCell('Their defender ban', 'oppDef', 'def', g.oppDef, null)}</div>
+    </div>
+    <p class="small dim" style="margin:10px 0 0">These four bans replace the ban bar for this game, so every tab adapts to them.</p>`;
+
+  // Step 4 — bombsite (per side, remembered across swaps)
+  const ranked = bestDefSites(map);
+  const chosen = g.site[side];
+  let siteBody;
+  if (side === 'def'){
+    siteBody = `<p class="small muted" style="margin:0 0 8px">Best bombsites to defend with the current bans:</p>
+      <div class="rank sitesrank">${ranked.map((r, i) => `<button class="r pick ${chosen === r.s.id ? 'top' : ''}" data-action="g-site" data-id="${r.s.id}">
+        <span class="n">${i + 1}</span>
+        <div><b>${esc(r.s.f)} ${esc(r.s.n)}</b>${i === 0 ? ' <span class="tag atk">Best</span>' : ''}
+          ${r.s.pos ? `<div class="why">Key spot: ${esc(r.s.pos.def[0][0])} · Attack from: ${esc(r.s.pos.atk.side)}</div>` : ''}
+          ${r.why.length ? `<div class="why">${esc(r.why.join(' · '))}</div>` : ''}</div>
+        <div class="meter good"><i style="width:${r.score * 10}%"></i></div><span class="sc">${r.score.toFixed(1)}</span></button>`).join('')}</div>`;
+  } else {
+    const w = ranked.map(r => r.s.pop * Math.max(1, r.score)); const tot = w.reduce((a, b) => a + b, 0) || 1;
+    siteBody = `<p class="small muted" style="margin:0 0 8px">Which site are you hitting? Before you've scouted, the % is how likely the defense is to be playing each site.</p>
+      <div class="rank sitesrank">
+        <button class="r pick ${chosen === '' ? 'top' : ''}" data-action="g-site" data-id=""><span class="n">?</span>
+          <div><b>Unknown: scout first</b><div class="why">Drone out and use the default plan for the most likely site.</div></div><div></div><span class="sc"></span></button>
+        ${ranked.map((r, i) => `<button class="r pick ${chosen === r.s.id ? 'top' : ''}" data-action="g-site" data-id="${r.s.id}">
+          <span class="n">${i + 1}</span>
+          <div><b>${esc(r.s.f)} ${esc(r.s.n)}</b>${r.s.pos ? `<div class="why">Attack from: ${esc(r.s.pos.atk.side)}</div>` : ''}</div>
+          <div class="meter"><i style="width:${Math.round(w[i] / tot * 100)}%"></i></div><span class="sc">${Math.round(w[i] / tot * 100)}%</span></button>`).join('')}
+      </div>`;
+  }
+
+  // Step 5 — round plan
+  const planSite = SITE[chosen] || (side === 'atk' ? ranked[0].s : null);
+  const planBody = planSite
+    ? `${!chosen ? `<div class="alert info">Site unknown, so this is the plan for the most likely site: <b>${esc(planSite.f)} ${esc(planSite.n)}</b>. Pick the real site in step 4 once you've scouted it.</div>` : ''}${siteDetail(planSite)}`
+    : '<p class="muted">Pick a bombsite above to get the round plan.</p>';
+
+  const bansSet = !!(g.myAtk && g.myDef);
+  return `<div class="game">
+    ${board}
+    ${gameStep(1, `Map: ${esc(map.n)}`, true, mapCards, '<button class="btn small ghost" data-action="g-toggle" data-v="maps">Change</button>').replace('class="gbody"', `class="gbody ${S.gOpen === 'maps' ? '' : 'collapsed'}"`)}
+    ${gameStep(2, 'Your side', true, sideBody)}
+    ${gameStep(3, 'Bans', bansSet && g.oppAtk && g.oppDef, bansBody)}
+    ${gameStep(4, side === 'def' ? 'Bombsite to defend' : 'Bombsite to attack', !!SITE[chosen], siteBody)}
+    ${gameStep(5, `Round ${g.round} plan · ${side === 'atk' ? 'Attack' : 'Defense'}`, false, planBody)}
+  </div>`;
+}
+
+/* ============================================================
  * Operators table
  * ============================================================ */
 function viewOps(){
@@ -773,6 +896,22 @@ document.addEventListener('click', e => {
       while (cur.length < 5){ const s = suggestNext(S.side, cur)[0]; if (!s) break; cur.push(s.n); }
       S.lineup = [...S.lineup.filter(n => OP[n].s !== S.side), ...cur]; save(); render(); break; }
     case 'flip-side': setSide(S.side === 'atk' ? 'def' : 'atk'); break;
+    // ---- Game mode ----
+    case 'g-map': {
+      const g = S.game, fresh = g.map !== id;
+      g.map = id; S.map = id; S.banMap = id; S.gOpen = '';
+      if (fresh){ g.site = {atk: '', def: ''}; g.round = 1; }
+      save(); render(); window.scrollTo(0, 0); break; }
+    case 'g-toggle': S.gOpen = S.gOpen === v ? '' : v; save(); render(); break;
+    case 'g-start': S.game.start = v; save(); render(); break;
+    case 'g-ban': S.game[el.dataset.slot] = op; applyGameBans(); save(); render(); break;
+    case 'g-round': {
+      const g = S.game; g.round = Math.max(1, g.round + Number(v));
+      const y = window.scrollY; save(); render(); window.scrollTo(0, Number(v) > 0 ? 0 : y); break; }
+    case 'g-site': S.game.site[S.side] = id; save(); render(); if (id) revealDetail(); break;
+    case 'g-reset':
+      S.game = {map: null, start: 'atk', round: 1, swapEvery: S.game.swapEvery || 3, myAtk: '', myDef: '', oppAtk: '', oppDef: '', site: {atk: '', def: ''}};
+      S.banned = []; renderBanBar(); save(); render(); window.scrollTo(0, 0); break;
     case 'ops-sort': S.opsSort = v; save(); render(); break;
     case 'csv-import': { const r = importCSV($('#csvIn').value); render(); $('#csvMsg').textContent = `Imported ${r.ok} operators, skipped ${r.skip} lines.`; break; }
     case 'csv-reset': S.ov = {}; save(); render(); break;
@@ -788,6 +927,8 @@ document.addEventListener('change', e => {
     case 'mx-syn': S.mxSyn = val; break;
     case 'ban-map': S.banMap = val; S.banSite = 'none'; S.banDefSite = 'auto'; break;
     case 'ops-all': S.opsAll = val; break;
+    case 'g-ban-sel': S.game[el.dataset.slot] = val; applyGameBans(); break;
+    case 'g-swap': { const n = parseInt(val, 10); if (n >= 1 && n <= 12) S.game.swapEvery = n; break; }
     case 'ban-site': S.banSite = val; break;
     case 'ban-defsite': S.banDefSite = val; break;
     case 'lu-load': {
@@ -801,6 +942,9 @@ document.addEventListener('change', e => {
 });
 
 if (S.side !== 'atk' && S.side !== 'def') S.side = 'atk';
+S.game = Object.assign({}, defaults.game, S.game || {});
+S.game.site = Object.assign({atk: '', def: ''}, S.game.site || {});
+if (S.game.map && !MAP[S.game.map]) S.game.map = null;
 renderSideSwitch();
 renderBanBar();
 render();

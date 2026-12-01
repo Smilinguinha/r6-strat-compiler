@@ -65,6 +65,57 @@ kbd{font:11px ui-monospace,Consolas,monospace;padding:1px 5px;border:1px solid v
 .enemy-list{margin:6px 0 0;padding-left:18px} .enemy-list li{margin:3px 0}
 body[data-side="def"] .site.on{border-color:#C4C8CF;box-shadow:0 0 0 1px #C4C8CF inset}
 
+/* ============ Game mode ============ */
+.game > * + *{margin-top:14px}
+.gstep h3{display:flex;align-items:center;gap:10px}
+.gnum{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:7px;background:var(--crimson);color:#fff;font-size:13px;font-weight:800}
+.gstep.done .gnum{background:var(--armor)}
+.gbody{margin-top:12px}
+.gbody.collapsed{display:none}
+
+.mapcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.mapcard{position:relative;overflow:hidden;min-height:92px;border-radius:10px;border:1px solid var(--armor);background:var(--well);
+  display:flex;align-items:flex-end;justify-content:space-between;gap:6px;padding:10px;color:#fff;text-align:left;isolation:isolate}
+.mapcard::before{content:"";position:absolute;inset:0;z-index:-2;background:var(--img, none) center/cover;filter:grayscale(1) brightness(.55);transition:filter .25s, transform .25s}
+.mapcard::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,transparent 30%,rgba(12,13,15,.9))}
+.mapcard:hover::before{filter:grayscale(.2) brightness(.75);transform:scale(1.04)}
+.mapcard.on{border-color:var(--crimson);box-shadow:0 0 0 1px var(--crimson) inset}
+.mapcard.on::before{filter:grayscale(0) brightness(.7)}
+.mc-name{font-weight:800;font-size:15px;text-shadow:0 1px 3px #000}
+
+.scoreboard{display:grid;grid-template-columns:200px 1fr auto;gap:16px;align-items:center;padding:0;overflow:hidden}
+.scoreboard.atk{border-left:4px solid var(--crimson)} .scoreboard.def{border-left:4px solid #C4C8CF}
+.sb-map{position:relative;align-self:stretch;min-height:92px;display:flex;align-items:flex-end;padding:10px 12px;isolation:isolate}
+.sb-map::before{content:"";position:absolute;inset:0;z-index:-2;background:var(--img, none) center/cover;filter:grayscale(.3) brightness(.6)}
+.sb-map::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,transparent 40%,rgba(32,35,40,.95))}
+.sb-map span{font-weight:800;font-size:18px;text-shadow:0 1px 4px #000}
+.sb-round{font-size:13px;color:var(--muted)} .sb-round b{font-size:22px;color:var(--text);margin-left:4px}
+.sb-side{font-size:15px;margin:2px 0} .sb-side b.atk{color:var(--crimson)} .sb-side b.def{color:#C4C8CF}
+.sb-actions{display:flex;gap:6px;flex-wrap:wrap;padding:12px 14px 12px 0;justify-content:flex-end}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+
+.bangrid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.bancell{background:var(--well);border:1px solid var(--line);border-left:3px solid var(--crimson);border-radius:8px;padding:10px;margin-top:8px}
+.bancell.def{border-left-color:#C4C8CF}
+.bancell select{width:100%;margin-top:6px}
+.quick{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.qbtn{display:inline-flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--armor);border-radius:999px;padding:3px 10px 3px 3px;font-size:12px;font-weight:600;color:var(--text)}
+.qbtn:hover{border-color:var(--crimson)}
+.qi{position:relative;display:inline-block;width:20px;height:20px;border-radius:50%;overflow:hidden;background:#E4E6E9}
+.qi .thumb{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+input.num{width:56px;background:var(--well);border:1px solid var(--armor);border-radius:6px;padding:3px 6px;color:var(--text)}
+button.r.pick{width:100%;text-align:left;color:var(--text);font:inherit;cursor:pointer}
+button.r.pick:hover{border-color:var(--armor)}
+@media (max-width:720px){
+  .scoreboard{grid-template-columns:1fr;gap:0}
+  .sb-map{min-height:70px}
+  .sb-mid{padding:10px 12px 0}
+  .sb-actions{padding:10px 12px 12px;justify-content:flex-start}
+  .bangrid{grid-template-columns:1fr}
+  .mapcards{grid-template-columns:1fr 1fr}
+  .mapcard{min-height:76px}
+}
+
 /* ban bar */
 .banbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 22px;background:var(--well);border-bottom:1px solid var(--line)}
 .banbar-label{display:flex;gap:8px;align-items:baseline}

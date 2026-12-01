@@ -101,8 +101,9 @@ body[data-side="def"] .site.on{border-color:#C4C8CF;box-shadow:0 0 0 1px #C4C8CF
 .quick{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 .qbtn{display:inline-flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--armor);border-radius:999px;padding:3px 10px 3px 3px;font-size:12px;font-weight:600;color:var(--text)}
 .qbtn:hover{border-color:var(--crimson)}
-.qi{position:relative;display:inline-block;width:20px;height:20px;border-radius:50%;overflow:hidden;background:#E4E6E9}
-.qi .thumb{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.qi{position:relative;display:inline-block;width:20px;height:20px;border-radius:4px;overflow:hidden;background:var(--obsidian)}
+.qi .thumb{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.qbtn{border-radius:8px}
 input.num{width:56px;background:var(--well);border:1px solid var(--armor);border-radius:6px;padding:3px 6px;color:var(--text)}
 button.r.pick{width:100%;text-align:left;color:var(--text);font:inherit;cursor:pointer}
 button.r.pick:hover{border-color:var(--armor)}
@@ -194,11 +195,13 @@ input[type=checkbox]{accent-color:var(--crimson)}
 .sub-arrow{color:var(--crimson);font-weight:800;margin:0 4px}
 
 /* operator thumbnails (initials stay underneath as a fallback) */
-.op .ini{position:relative;overflow:hidden;flex:0 0 auto}
-.op .ini .thumb{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:1px;background:#E4E6E9;border-radius:50%}
-/* Liquipedia icons are dark-on-transparent, so they sit on a light disc with a side-coloured ring */
-.op.atk .ini:has(.thumb){box-shadow:0 0 0 2px var(--crimson)}
-.op.def .ini:has(.thumb){box-shadow:0 0 0 2px var(--armor)}
+/* Rounded-square thumbs: icons are pre-trimmed square badges (img/ops), shown edge to edge on the dark UI */
+.op .ini{position:relative;overflow:hidden;flex:0 0 auto;border-radius:5px}
+.op .ini .thumb{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit;background:var(--obsidian)}
+.op .ini:has(.thumb){background:var(--obsidian)}
+.op.atk .ini:has(.thumb){box-shadow:0 0 0 1.5px var(--crimson)}
+.op.def .ini:has(.thumb){box-shadow:0 0 0 1.5px #8E939B}
+.op{border-radius:8px}
 .op.banned .ini .thumb{filter:grayscale(1) brightness(.6)}
 .op.big .ini{width:26px;height:26px}
 .op.row-item .ini{width:24px;height:24px}

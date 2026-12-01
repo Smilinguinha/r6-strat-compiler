@@ -147,6 +147,8 @@ function render(){
 }
 const afterRender = {};
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+/* Opening a site scrolls its detail into view, since the header no longer stays pinned. */
+function revealDetail(){ const d = document.querySelector('#siteDetail'); if (d) d.scrollIntoView({behavior:'smooth', block:'start'}); }
 
 /* ============================================================
  * VIEW: Strats
@@ -231,7 +233,7 @@ function siteDetail(s){
   const defBanned = s.d.core.filter(([n]) => banned(n)).map(([n]) => n);
   const threatsA = s.a.threats.filter(n => !banned(n));
   const threatsD = s.d.threats.filter(n => !banned(n));
-  return `<div class="panel" style="margin-top:16px">
+  return `<div class="panel" id="siteDetail" style="margin-top:16px;scroll-margin-top:12px">
     <div class="spread"><h2><span style="color:var(--atk)">${esc(s.f)}</span> ${esc(s.n)}</h2>
       <div class="row">${s.verify ? '<span class="tag verify">New/reworked layout — verify in customs</span>' : ''}
         <a class="btn small" href="#matrix" data-action="goto-matrix" data-id="${s.id}">Site meta matrix →</a></div></div>
@@ -638,7 +640,7 @@ function showOp(n){
   const counteredBy = OPS.filter(x => x.c.includes(n)).map(x => x.n);
   const usedOn = Object.values(SITE).filter(s => (o.s === 'atk' ? s.a : s.d).core.some(c => c[0] === n));
   $('#modalBody').innerHTML = `
-    <div class="spread"><div class="row">${opChip(n, {big:true, noBan:true})}<span class="tier ${o.t}">${o.t}</span><span class="tag ${o.s}">${sideName(o.s)}</span></div>
+    <div class="spread modal-head"><div class="row">${opChip(n, {big:true, noBan:true})}<span class="tier ${o.t}">${o.t}</span><span class="tag ${o.s}">${sideName(o.s)}</span></div>
       <button class="btn ${banned(n) ? '' : 'primary'}" data-action="toggle-ban" data-op="${esc(n)}">${banned(n) ? 'Unban' : 'Ban'}</button></div>
     <p class="muted" style="margin:10px 0">${esc(o.g)} · ${o.r.map(r => esc(R6.ROLES[r])).join(', ')}</p>
     <dl class="kv"><dt>Pick / Win</dt><dd>${st.pr.toFixed(1)}% / ${st.wr.toFixed(2)}%${o.ban ? ` · ${o.ban}% ban` : ''}</dd>
@@ -666,7 +668,7 @@ document.addEventListener('click', e => {
     case 'toggle-ban': toggleBan(op); if (inModal) showOp(op); break;
     case 'close-modal': closeModal(); break;
     case 'pick-map': S.map = id; S.site = null; save(); render(); break;
-    case 'pick-site': S.site = S.site === id ? null : id; save(); render(); break;
+    case 'pick-site': S.site = S.site === id ? null : id; save(); render(); if (S.site) revealDetail(); break;
     case 'goto-bans': e.preventDefault(); S.banMap = id; S.banSite = 'none'; S.banDefSite = 'auto'; save(); location.hash = 'bans'; break;
     case 'goto-matrix': e.preventDefault(); { const s = SITE[id]; S.mxMap = s.map.id; S.mxSite = id; save(); location.hash = 'matrix'; } break;
     case 'mx-side': S.mxSide = v; save(); render(); break;

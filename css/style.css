@@ -45,6 +45,26 @@ button{cursor:pointer}
 .tabs a:hover{color:var(--text);background:var(--gunmetal)}
 .tabs a.active{color:var(--text);background:var(--gunmetal);box-shadow:inset 0 -2px 0 var(--crimson)}
 
+/* global side switch */
+.side-slot{display:flex;align-items:center}
+.side-switch{display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:999px;background:var(--well);
+  border:1px solid var(--armor);font-weight:800;font-size:12px;letter-spacing:.06em;color:var(--muted);transition:border-color .15s}
+.side-switch:hover{border-color:var(--crimson)}
+.side-switch:focus-visible{outline:2px solid var(--crimson);outline-offset:2px}
+.side-switch .half{padding:6px 12px;border-radius:999px;transition:background .15s,color .15s}
+.side-switch .half.on.atk{background:var(--crimson);color:#fff}
+.side-switch .half.on.def{background:#C4C8CF;color:var(--obsidian)}
+.side-switch .swap{color:var(--dim);font-size:14px;padding:0 2px}
+kbd{font:11px ui-monospace,Consolas,monospace;padding:1px 5px;border:1px solid var(--armor);border-bottom-width:2px;border-radius:4px;background:var(--well);color:var(--text)}
+
+/* single-side site detail */
+.side-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:20px;align-items:start}
+@media (max-width:900px){.side-cols{grid-template-columns:1fr}}
+.enemy{border:1px dashed var(--armor);border-radius:8px;padding:10px 12px;background:transparent}
+.enemy .big{font-weight:700;margin-top:4px}
+.enemy-list{margin:6px 0 0;padding-left:18px} .enemy-list li{margin:3px 0}
+body[data-side="def"] .site.on{border-color:#C4C8CF;box-shadow:0 0 0 1px #C4C8CF inset}
+
 /* ban bar */
 .banbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 22px;background:var(--well);border-bottom:1px solid var(--line)}
 .banbar-label{display:flex;gap:8px;align-items:baseline}
@@ -121,6 +141,16 @@ input[type=checkbox]{accent-color:var(--crimson)}
 .op .x{margin-left:2px;color:var(--muted);font-weight:800}
 .op.big{font-size:13px;padding:4px 10px 4px 4px} .op.big .ini{width:24px;height:24px;font-size:11px}
 .sub-arrow{color:var(--crimson);font-weight:800;margin:0 4px}
+
+/* clustered operator list: operator + meta state in one unit */
+.oplist{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.op.row-item{border-radius:8px;width:100%;padding:4px 6px 4px 4px;min-width:0}
+.op.row-item .nm{overflow:hidden;text-overflow:ellipsis}
+.op .q{margin-left:auto;padding:1px 6px;border-radius:4px;font-size:9.5px;font-weight:800;letter-spacing:.06em;line-height:1.6;text-decoration:none}
+.q-meta{background:var(--crimson);color:#fff}
+.q-gem{background:#ECEDEF;color:var(--obsidian)}
+.q-over{background:var(--blood);color:#fff}
+.q-avoid{background:transparent;color:var(--muted);border:1px solid var(--armor)}
 
 /* lineup */
 .lineup{display:flex;flex-direction:column;gap:6px}
@@ -218,6 +248,8 @@ code{background:var(--well);border:1px solid var(--line);border-radius:4px;paddi
   /* header: compact, tabs scroll sideways instead of wrapping */
   .top{padding:10px 12px;gap:8px;flex-direction:column;align-items:stretch;max-width:100vw;overflow:hidden}
   .top > *{min-width:0}
+  .side-slot{position:absolute;top:10px;right:12px}
+  .side-switch .half{padding:6px 10px}
   .brand h1{font-size:16px} .sub{display:none}
   .logo{width:34px;height:34px}
   .tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:0 12px;-webkit-overflow-scrolling:touch}

@@ -36,10 +36,11 @@ const KEY = 'r6-strat-compiler-v1';
 const defaults = {
   banned: [], ov: {},
   map: 'bank', site: null,
-  mxMap: 'all', mxSite: 'all', mxSide: 'atk', mxSyn: true,
-  banMap: 'bank', banSide: 'atk', banSite: 'none', banDefSite: 'auto',
-  luSide: 'atk', lineup: [], luSite: '',
-  opsSide: 'all', opsSort: 'tier'
+  side: 'atk',
+  mxMap: 'all', mxSite: 'all', mxSyn: true,
+  banMap: 'bank', banSite: 'none', banDefSite: 'auto',
+  lineup: [], luSite: '',
+  opsAll: false, opsSort: 'tier'
 };
 const store = (() => { try { const t = '__r6'; localStorage.setItem(t, t); localStorage.removeItem(t); return localStorage; } catch { const m = {}; return {getItem: k => m[k] ?? null, setItem: (k, v) => { m[k] = String(v); }}; } })();
 let S = Object.assign({}, defaults, safeParse(store.getItem(KEY)));
@@ -105,7 +106,7 @@ function opChip(n, opts = {}){
   const cls = ['op', o.s, banned(n) && !opts.noBan ? 'banned' : '', opts.big ? 'big' : '', opts.cls || ''].join(' ');
   const act = opts.action || 'op-info';
   return `<span class="${cls}" data-action="${act}" data-op="${esc(n)}" title="${esc(o.g)} · ${sideName(o.s)} · Tier ${o.t}">
-    <span class="ini">${esc(initials(n))}</span>${esc(n)}${opts.x ? '<span class="x">×</span>' : ''}</span>`;
+    <span class="ini">${esc(initials(n))}</span><span class="nm">${esc(n)}</span>${opts.badge || ''}${opts.x ? '<span class="x">×</span>' : ''}</span>`;
 }
 
 /* ============================================================
@@ -133,6 +134,31 @@ $('#banInput').addEventListener('change', e => {
   e.target.value = '';
 });
 $('#banClear').addEventListener('click', () => { S.banned = []; save(); renderBanBar(); render(); });
+
+/* ============================================================
+ * Global side switch (Attack ⇄ Defense) — drives every tab
+ * ============================================================ */
+function renderSideSwitch(){
+  const atk = S.side === 'atk';
+  document.body.dataset.side = S.side;
+  $('#sideSwitch').innerHTML = `
+    <button class="side-switch" data-action="flip-side" aria-pressed="${!atk}" title="Switch side (S)" aria-label="Switch side, currently ${sideName(S.side)}">
+      <span class="half ${atk ? 'on atk' : ''}">ATK</span><span class="swap" aria-hidden="true">⇄</span><span class="half ${atk ? '' : 'on def'}">DEF</span>
+    </button>`;
+}
+function setSide(side){
+  if (side !== 'atk' && side !== 'def' || side === S.side) return;
+  const y = window.scrollY;
+  S.side = side; save(); renderSideSwitch(); render();
+  window.scrollTo(0, y); // stay where you were: flipping should feel instant
+}
+document.addEventListener('keydown', e => {
+  if (e.key !== 's' && e.key !== 'S') return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = e.target; if (t.closest && t.closest('input, textarea, select, [contenteditable]')) return;
+  if (!$('#modal').hidden) return;
+  e.preventDefault(); setSide(S.side === 'atk' ? 'def' : 'atk');
+});
 
 /* ============================================================
  * Router
@@ -171,7 +197,7 @@ function viewStrats(){
         <p class="muted" style="margin:8px 0 0">${esc(m.note)}</p>
         <div class="sites">${m.sites.map(s => siteCard(s, site)).join('')}</div>
       </div>
-      ${site ? siteDetail(site) : `<div class="panel"><p class="muted">Pick a bombsite above to open its attack plan and defense setup.</p></div>`}
+      ${site ? siteDetail(site) : `<div class="panel"><p class="muted">Pick a bombsite above to open its ${S.side === 'atk' ? 'attack plan' : 'defense setup'}.</p></div>`}
     </section>
   </div>`;
 }
@@ -181,7 +207,9 @@ function siteCard(s, cur){
     <div class="spread"><span><span class="floor">${esc(s.f)}</span><span class="dim small">${'●'.repeat(s.pop)}${'○'.repeat(3 - s.pop)} pick</span></span>
       ${s.verify ? '<span class="tag verify">Verify</span>' : ''}</div>
     <h3>${esc(s.n)}</h3>
-    ${s.pos ? `<div class="from">ATK from <b style="color:var(--crimson)">${esc(s.pos.atk.side)}</b></div>` : ''}
+    ${s.pos ? (S.side === 'atk'
+      ? `<div class="from">Attack from <b style="color:var(--crimson)">${esc(s.pos.atk.side)}</b></div>`
+      : `<div class="from">Key spot <b style="color:var(--def)">${esc(s.pos.def[0][0])}</b></div>`) : ''}
     <div class="spread small muted"><span>Def strength</span><span>${sc.score.toFixed(1)}/10${sc.delta ? ` <b style="color:${sc.delta > 0 ? 'var(--good)' : 'var(--bad)'}">(${sc.delta > 0 ? '+' : ''}${sc.delta.toFixed(1)})</b>` : ''}</span></div>
     <div class="meter"><i style="width:${Math.max(4, Math.min(100, sc.score * 10))}%"></i></div>
   </button>`;
@@ -224,6 +252,18 @@ function defPosBlock(s){
       <div><div class="spot">${esc(spot)}${i === 0 ? ' <span class="tag atk">Key</span>' : ''}</div>
         <div class="who">${whoWithBans(who)}</div><div class="hold">${esc(hold)}</div></div></div>`).join('')}</div></div>`;
 }
+/* Operators as one tidy list: each item = operator + its meta quadrant, in a single unit.
+ * Sorted Meta → Gem → Over → Niche so the strongest options read first; banned ops sink to the end. */
+const QORDER = {meta:0, gem:1, over:2, avoid:3};
+function opList(names, site){
+  const items = names.filter(n => OP[n]).map(n => {
+    const q = quadrantOf(n, site); const key = Object.keys(QUADS).find(k => QUADS[k] === q) || 'avoid';
+    return {n, q, key};
+  }).sort((a, b) => (banned(a.n) - banned(b.n)) || (QORDER[a.key] - QORDER[b.key]));
+  if (!items.length) return '<span class="dim small">—</span>';
+  return `<div class="oplist">${items.map(({n, q, key}) =>
+    opChip(n, {cls:'row-item', badge: q ? `<span class="q q-${key}" title="${esc(q.name)}">${q.short}</span>` : ''})).join('')}</div>`;
+}
 function quadBadge(n, site){
   const q = quadrantOf(n, site);
   return q ? `<span class="tag" style="color:${q.color}">${q.short}</span>` : '';
@@ -233,40 +273,56 @@ function siteDetail(s){
   const defBanned = s.d.core.filter(([n]) => banned(n)).map(([n]) => n);
   const threatsA = s.a.threats.filter(n => !banned(n));
   const threatsD = s.d.threats.filter(n => !banned(n));
-  return `<div class="panel" id="siteDetail" style="margin-top:16px;scroll-margin-top:12px">
-    <div class="spread"><h2><span style="color:var(--atk)">${esc(s.f)}</span> ${esc(s.n)}</h2>
-      <div class="row">${s.verify ? '<span class="tag verify">New/reworked layout — verify in customs</span>' : ''}
-        <a class="btn small" href="#matrix" data-action="goto-matrix" data-id="${s.id}">Site meta matrix →</a></div></div>
-  </div>
-  <div class="grid2" style="margin-top:16px">
-    <div class="panel atk stack">
-      <div class="spread"><h3>Attack · ${esc(s.a.name)}</h3><span class="tag atk">ATK</span></div>
-      ${atkSideBlock(s)}
-      ${atkBanned.length ? `<div class="alert">Banned in this lineup: ${atkBanned.map(n => esc(n)).join(', ')}. Substitutes are filled in automatically.</div>` : ''}
-      ${lineupBlock(s.a.core, 'atk')}
-      <hr>
-      <h4>Execute</h4>
-      <ol class="steps">${s.a.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
-      <dl class="kv"><dt>Plant</dt><dd>${esc(s.a.plant)}</dd>
-        <dt>Flex picks</dt><dd class="row">${s.a.flex.map(n => opChip(n) + quadBadge(n, s)).join(' ')}</dd>
-        <dt>Defenders to fear</dt><dd class="row">${s.a.threats.map(n => opChip(n)).join(' ')}</dd></dl>
-      ${threatsA.length ? `<div class="alert info">Ban suggestion (attacking here): <b>${esc(threatsA[0])}</b>${threatsA[1] ? ` or <b>${esc(threatsA[1])}</b>` : ''}.</div>` : `<div class="alert ok">All key defensive threats on this site are already banned.</div>`}
-    </div>
-    <div class="panel def stack">
-      <div class="spread"><h3>Defense setup</h3><span class="tag def">DEF</span></div>
-      ${defPosBlock(s)}
-      ${defBanned.length ? `<div class="alert">Banned in this setup: ${defBanned.map(n => esc(n)).join(', ')}. Substitutes are filled in automatically.</div>` : ''}
-      ${lineupBlock(s.d.core, 'def')}
-      <hr>
-      <h4>Setup</h4>
-      <p style="margin:6px 0">${esc(s.d.setup)}</p>
-      <dl class="kv"><dt>Reinforcements</dt><dd>${esc(s.d.reinf)}</dd>
-        <dt>Flex picks</dt><dd class="row">${s.d.flex.map(n => opChip(n) + quadBadge(n, s)).join(' ')}</dd>
-        <dt>Attackers to fear</dt><dd class="row">${s.d.threats.map(n => opChip(n)).join(' ')}</dd></dl>
-      <h4>Tips</h4><ul class="tips">${s.d.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
-      ${threatsD.length ? `<div class="alert info">Ban suggestion (defending here): <b>${esc(threatsD[0])}</b>${threatsD[1] ? ` or <b>${esc(threatsD[1])}</b>` : ''}.</div>` : `<div class="alert ok">All key attacking threats on this site are already banned.</div>`}
-    </div>
-  </div>`;
+  const atk = S.side === 'atk';
+  const head = `<div class="spread"><div><h2><span style="color:var(--atk)">${esc(s.f)}</span> ${esc(s.n)}</h2>
+      <p class="muted small" style="margin:4px 0 0">${atk ? `Attack · ${esc(s.a.name)}` : 'Defense setup'} · <span class="dim">press <kbd>S</kbd> or use the side switch to flip</span></p></div>
+      <div class="row">${s.verify ? '<span class="tag verify">Verify in customs</span>' : ''}
+        <a class="btn small" href="#matrix" data-action="goto-matrix" data-id="${s.id}">Site meta matrix →</a></div></div>`;
+
+  // Compact read on the enemy side, so you don't need the other panel open.
+  const enemyAtk = s.pos ? `<div class="enemy"><h4>Expect the attack from</h4>
+      <div class="big">${esc(s.pos.atk.side)}</div><p class="small muted" style="margin:4px 0 0">${esc(s.pos.atk.why)}</p></div>` : '';
+  const enemyDef = s.pos ? `<div class="enemy"><h4>Expect defenders at</h4>
+      <ul class="enemy-list">${s.pos.def.map(([spot, who]) => `<li><b>${esc(spot)}</b> <span class="dim">· ${esc(who)}</span></li>`).join('')}</ul></div>` : '';
+
+  const body = atk ? `
+    <div class="side-cols">
+      <div class="stack">
+        ${atkSideBlock(s)}
+        ${atkBanned.length ? `<div class="alert">Banned: ${atkBanned.map(esc).join(', ')}. Substitutes filled in.</div>` : ''}
+        <h4>Lineup</h4>
+        ${lineupBlock(s.a.core, 'atk')}
+      </div>
+      <div class="stack">
+        <h4>Execute</h4>
+        <ol class="steps">${s.a.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+        <dl class="kv"><dt>Plant</dt><dd>${esc(s.a.plant)}</dd>
+          <dt>Flex picks</dt><dd>${opList(s.a.flex, s)}</dd>
+          <dt>Defenders to fear</dt><dd>${opList(s.a.threats, s)}</dd></dl>
+        ${threatsA.length ? `<div class="alert info">Ban suggestion: <b>${esc(threatsA[0])}</b>${threatsA[1] ? ` or <b>${esc(threatsA[1])}</b>` : ''}.</div>` : `<div class="alert ok">All key defensive threats here are already banned.</div>`}
+        ${enemyDef}
+      </div>
+    </div>` : `
+    <div class="side-cols">
+      <div class="stack">
+        ${defPosBlock(s)}
+        ${defBanned.length ? `<div class="alert">Banned: ${defBanned.map(esc).join(', ')}. Substitutes filled in.</div>` : ''}
+        <h4>Lineup</h4>
+        ${lineupBlock(s.d.core, 'def')}
+      </div>
+      <div class="stack">
+        <h4>Setup</h4>
+        <p style="margin:0">${esc(s.d.setup)}</p>
+        <dl class="kv"><dt>Reinforcements</dt><dd>${esc(s.d.reinf)}</dd>
+          <dt>Flex picks</dt><dd>${opList(s.d.flex, s)}</dd>
+          <dt>Attackers to fear</dt><dd>${opList(s.d.threats, s)}</dd></dl>
+        <h4>Tips</h4><ul class="tips">${s.d.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
+        ${threatsD.length ? `<div class="alert info">Ban suggestion: <b>${esc(threatsD[0])}</b>${threatsD[1] ? ` or <b>${esc(threatsD[1])}</b>` : ''}.</div>` : `<div class="alert ok">All key attacking threats here are already banned.</div>`}
+        ${enemyAtk}
+      </div>
+    </div>`;
+
+  return `<div class="panel ${S.side} stack" id="siteDetail" style="margin-top:16px;scroll-margin-top:12px">${head}<hr style="margin:4px 0">${body}</div>`;
 }
 
 /* ============================================================
@@ -369,18 +425,17 @@ function viewMatrix(){
   const map = S.mxMap === 'all' ? null : MAP[S.mxMap];
   const site = map && S.mxSite !== 'all' ? map.sites.find(s => s.id === S.mxSite) : null;
   const ctx = {map, site, syn: S.mxSyn};
-  const data = matrixData(S.mxSide, ctx);
+  const data = matrixData(S.side, ctx);
   const byQ = k => data.pts.filter(p => p.q === k && !p.banned).sort((a, b) => b.wr - a.wr);
   const scope = site ? `${map.n} · ${site.f} ${site.n}` : map ? `${map.n} (all sites)` : 'All maps (global)';
   return `<div class="panel">
-    <div class="spread"><div><h2>Pick-Win Matrix</h2><p class="muted" style="margin:4px 0 0">${esc(scope)} · ${sideName(S.mxSide)}. Quadrants split at the median of non-banned operators.</p></div>
+    <div class="spread"><div><h2>Pick-Win Matrix</h2><p class="muted" style="margin:4px 0 0">${esc(scope)} · ${sideName(S.side)}. Quadrants split at the median of non-banned operators.</p></div>
       <div class="row">
-        <div class="seg">${['atk','def'].map(s => `<button class="${S.mxSide === s ? 'on ' + s : ''}" data-action="mx-side" data-v="${s}">${sideName(s)}</button>`).join('')}</div>
         <label class="ctl">Map<select data-action="mx-map">${['all', ...MAPS.map(m => m.id)].map(id => `<option value="${id}" ${S.mxMap === id ? 'selected' : ''}>${id === 'all' ? 'All maps' : esc(MAP[id].n)}</option>`).join('')}</select></label>
         <label class="ctl">Bombsite<select data-action="mx-site" ${map ? '' : 'disabled'}>${['all', ...(map ? map.sites.map(s => s.id) : [])].map(id => `<option value="${id}" ${S.mxSite === id ? 'selected' : ''}>${id === 'all' ? 'All sites' : esc(SITE[id].f + ' ' + SITE[id].n)}</option>`).join('')}</select></label>
         <label class="row small muted"><input type="checkbox" data-action="mx-syn" ${S.mxSyn ? 'checked' : ''}> Apply bans &amp; synergies</label>
       </div></div>
-    <div class="matrix-wrap" style="margin-top:14px">${matrixSVG(data, S.mxSide)}</div>
+    <div class="matrix-wrap" style="margin-top:14px">${matrixSVG(data, S.side)}</div>
     <div class="quads">${['meta','gem','over','avoid'].map(k => `<div class="quad">
       <h4><i style="background:${QUADS[k].color}"></i>${QUADS[k].name}</h4>
       <p class="small muted" style="margin:6px 0 0">${QUADS[k].desc}</p>
@@ -447,7 +502,7 @@ function viewBans(){
   const map = MAP[S.banMap];
   const ranked = bestDefSites(map);
   let primary, secondary, ctxText, siteBlock = '';
-  if (S.banSide === 'atk'){
+  if (S.side === 'atk'){
     // Attacking: the site is usually unknown at ban phase → "No bombsite" = weighted over all sites by likelihood.
     const site = S.banSite !== 'none' ? map.sites.find(s => s.id === S.banSite) : null;
     const sites = site ? [site] : map.sites;
@@ -473,7 +528,7 @@ function viewBans(){
       <div class="meter good"><i style="width:${r.score * 10}%"></i></div>
       <span class="sc">${r.score.toFixed(1)}</span></div>`).join('')}</div></div>`;
 
-  const siteOpts = S.banSide === 'atk'
+  const siteOpts = S.side === 'atk'
     ? `<label class="ctl">Bombsite<select data-action="ban-site"><option value="none" ${S.banSite === 'none' ? 'selected' : ''}>No bombsite (unknown, map-wide)</option>${map.sites.map(s => `<option value="${s.id}" ${S.banSite === s.id ? 'selected' : ''}>${esc(s.f + ' ' + s.n)}</option>`).join('')}</select></label>`
     : `<label class="ctl">Site you will defend<select data-action="ban-defsite"><option value="auto" ${S.banDefSite === 'auto' ? 'selected' : ''}>Best bombsites (auto)</option>${map.sites.map(s => `<option value="${s.id}" ${S.banDefSite === s.id ? 'selected' : ''}>${esc(s.f + ' ' + s.n)}</option>`).join('')}</select></label>`;
 
@@ -483,17 +538,16 @@ function viewBans(){
   return `<div class="panel">
     <div class="spread"><div><h2>Ban Advisor</h2><p class="muted" style="margin:4px 0 0">${esc(ctxText)}. Ranked: each team bans 1 attacker + 1 defender.</p></div>
       <div class="row">
-        <div class="seg">${['atk','def'].map(s => `<button class="${S.banSide === s ? 'on ' + s : ''}" data-action="ban-side" data-v="${s}">I'm ${s === 'atk' ? 'attacking' : 'defending'}</button>`).join('')}</div>
         <label class="ctl">Map<select data-action="ban-map">${MAPS.map(m => `<option value="${m.id}" ${S.banMap === m.id ? 'selected' : ''}>${esc(m.n)}</option>`).join('')}</select></label>
         ${siteOpts}
       </div></div>
     <p class="small dim" style="margin:10px 0 0">Bans already in the bar above are excluded and change the ranking: if your counter to an operator is banned, that operator moves up; if its synergy partner is banned, it moves down. Click any chip to ban or unban it.</p>
   </div>
-  ${S.banSide === 'def' ? `<div style="margin-top:16px">${siteBlock}</div>` : ''}
-  ${S.banSide === 'atk' && S.banSite !== 'none' && SITE[S.banSite] ? `<div class="grid2" style="margin-top:16px"><div class="panel">${atkSideBlock(SITE[S.banSite])}</div><div class="panel">${defPosBlock(SITE[S.banSite])}<p class="small dim" style="margin:8px 0 0">Where to expect the defenders on this site.</p></div></div>` : ''}
-  ${S.banSide === 'def' && S.banDefSite !== 'auto' && SITE[S.banDefSite] ? `<div class="grid2" style="margin-top:16px"><div class="panel">${defPosBlock(SITE[S.banDefSite])}</div><div class="panel">${atkSideBlock(SITE[S.banDefSite])}<p class="small dim" style="margin:8px 0 0">Where to expect the attack from on this site.</p></div></div>` : ''}
+  ${S.side === 'def' ? `<div style="margin-top:16px">${siteBlock}</div>` : ''}
+  ${S.side === 'atk' && S.banSite !== 'none' && SITE[S.banSite] ? `<div class="grid2" style="margin-top:16px"><div class="panel">${atkSideBlock(SITE[S.banSite])}</div><div class="panel">${defPosBlock(SITE[S.banSite])}<p class="small dim" style="margin:8px 0 0">Where to expect the defenders on this site.</p></div></div>` : ''}
+  ${S.side === 'def' && S.banDefSite !== 'auto' && SITE[S.banDefSite] ? `<div class="grid2" style="margin-top:16px"><div class="panel">${defPosBlock(SITE[S.banDefSite])}</div><div class="panel">${atkSideBlock(SITE[S.banDefSite])}<p class="small dim" style="margin:8px 0 0">Where to expect the attack from on this site.</p></div></div>` : ''}
   <div class="grid2" style="margin-top:16px">${block(primary)}${block(secondary)}</div>
-  ${S.banSide === 'atk' ? `<div style="margin-top:16px">${siteBlock}</div>` : ''}`;
+  ${S.side === 'atk' ? `<div style="margin-top:16px">${siteBlock}</div>` : ''}`;
 }
 
 /* ============================================================
@@ -517,7 +571,7 @@ function suggestNext(side, list){
   }).sort((a, b) => b.v - a.v).slice(0, 8);
 }
 function viewLineup(){
-  const side = S.luSide;
+  const side = S.side;
   const list = S.lineup.filter(n => OP[n].s === side).slice(0, 5);
   const syn = lineupSynergy(list);
   const cov = roleCoverage(side, list);
@@ -527,7 +581,6 @@ function viewLineup(){
   return `<div class="panel">
     <div class="spread"><div><h2>Synergy Builder</h2><p class="muted" style="margin:4px 0 0">Build a 5-stack, check synergy pairs and role coverage, and get the best next pick. Banned operators are skipped.</p></div>
       <div class="row">
-        <div class="seg">${['atk','def'].map(s => `<button class="${side === s ? 'on ' + s : ''}" data-action="lu-side" data-v="${s}">${sideName(s)}</button>`).join('')}</div>
         <label class="ctl">Load a site lineup<select data-action="lu-load"><option value="">—</option>${siteOpts}</select></label>
         <button class="btn" data-action="lu-auto">Auto-complete</button>
         <button class="btn ghost" data-action="lu-clear">Clear</button>
@@ -559,7 +612,7 @@ function viewLineup(){
  * Operators table
  * ============================================================ */
 function viewOps(){
-  let list = OPS.filter(o => S.opsSide === 'all' || o.s === S.opsSide);
+  let list = OPS.filter(o => S.opsAll || o.s === S.side);
   const key = S.opsSort;
   const sorters = {
     tier: (a, b) => TIER_PTS[b.t] - TIER_PTS[a.t] || stat(b.n).wr - stat(a.n).wr,
@@ -572,7 +625,7 @@ function viewOps(){
   const gq = n => { const o = OP[n]; const d = matrixData(o.s, {syn:true}); const p = d.pts.find(x => x.n === n); return QUADS[p.q]; };
   return `<div class="panel">
     <div class="spread"><h2>Operators (${OPS.length})</h2>
-      <div class="seg">${['all','atk','def'].map(s => `<button class="${S.opsSide === s ? 'on ' + (s === 'all' ? '' : s) : ''}" data-action="ops-side" data-v="${s}">${s === 'all' ? 'All' : sideName(s)}</button>`).join('')}</div></div>
+      <label class="row small muted"><input type="checkbox" data-action="ops-all" ${S.opsAll ? 'checked' : ''}> Show both sides</label></div>
     <div style="overflow:auto;margin-top:12px"><table>
       <thead><tr>
         <th data-action="ops-sort" data-v="name">Operator</th><th data-action="ops-sort" data-v="tier">Tier</th><th>Quadrant</th>
@@ -671,23 +724,20 @@ document.addEventListener('click', e => {
     case 'pick-site': S.site = S.site === id ? null : id; save(); render(); if (S.site) revealDetail(); break;
     case 'goto-bans': e.preventDefault(); S.banMap = id; S.banSite = 'none'; S.banDefSite = 'auto'; save(); location.hash = 'bans'; break;
     case 'goto-matrix': e.preventDefault(); { const s = SITE[id]; S.mxMap = s.map.id; S.mxSite = id; save(); location.hash = 'matrix'; } break;
-    case 'mx-side': S.mxSide = v; save(); render(); break;
-    case 'ban-side': S.banSide = v; save(); render(); break;
     case 'ban-top': if (op) toggleBan(op, true); break;
-    case 'lu-side': S.luSide = v; S.lineup = S.lineup.filter(n => OP[n].s === v); save(); render(); break;
     case 'lu-add': {
-      const cur = S.lineup.filter(n => OP[n].s === S.luSide);
-      if (OP[op].s !== S.luSide) break;
+      const cur = S.lineup.filter(n => OP[n].s === S.side);
+      if (OP[op].s !== S.side) break;
       if (cur.includes(op)) S.lineup = S.lineup.filter(n => n !== op);
       else if (cur.length < 5) S.lineup.push(op);
       save(); render(); break; }
     case 'lu-remove': S.lineup = S.lineup.filter(n => n !== op); save(); render(); break;
-    case 'lu-clear': S.lineup = []; S.luSite = ''; save(); render(); break;
+    case 'lu-clear': S.lineup = S.lineup.filter(n => OP[n].s !== S.side); S.luSite = ''; save(); render(); break;
     case 'lu-auto': {
-      let cur = S.lineup.filter(n => OP[n].s === S.luSide && !banned(n));
-      while (cur.length < 5){ const s = suggestNext(S.luSide, cur)[0]; if (!s) break; cur.push(s.n); }
-      S.lineup = cur; save(); render(); break; }
-    case 'ops-side': S.opsSide = v; save(); render(); break;
+      let cur = S.lineup.filter(n => OP[n].s === S.side && !banned(n));
+      while (cur.length < 5){ const s = suggestNext(S.side, cur)[0]; if (!s) break; cur.push(s.n); }
+      S.lineup = [...S.lineup.filter(n => OP[n].s !== S.side), ...cur]; save(); render(); break; }
+    case 'flip-side': setSide(S.side === 'atk' ? 'def' : 'atk'); break;
     case 'ops-sort': S.opsSort = v; save(); render(); break;
     case 'csv-import': { const r = importCSV($('#csvIn').value); render(); $('#csvMsg').textContent = `Imported ${r.ok} operators, skipped ${r.skip} lines.`; break; }
     case 'csv-reset': S.ov = {}; save(); render(); break;
@@ -702,18 +752,21 @@ document.addEventListener('change', e => {
     case 'mx-site': S.mxSite = val; break;
     case 'mx-syn': S.mxSyn = val; break;
     case 'ban-map': S.banMap = val; S.banSite = 'none'; S.banDefSite = 'auto'; break;
+    case 'ops-all': S.opsAll = val; break;
     case 'ban-site': S.banSite = val; break;
     case 'ban-defsite': S.banDefSite = val; break;
     case 'lu-load': {
       if (!val) return;
       const s = SITE[val]; S.luSite = val;
-      S.lineup = effectiveLineup((S.luSide === 'atk' ? s.a : s.d).core).map(x => x.n).filter(Boolean);
+      S.lineup = [...S.lineup.filter(n => OP[n].s !== S.side), ...effectiveLineup((S.side === 'atk' ? s.a : s.d).core).map(x => x.n).filter(Boolean)];
       break; }
     default: return;
   }
   save(); render();
 });
 
+if (S.side !== 'atk' && S.side !== 'def') S.side = 'atk';
+renderSideSwitch();
 renderBanBar();
 render();
 })();

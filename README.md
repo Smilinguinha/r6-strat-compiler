@@ -13,6 +13,8 @@ A static website for planning Rainbow Six Siege strats. It covers every bombsite
 | **Operators** | All 78 operators with tier, quadrant, pick/win/ban rate, roles, counters and substitutes. You can sort the table and ban operators from it. |
 | **Data** | Paste real stats (`Operator, pick%, win%`) from R6 Tracker, Siege.gg or your own logs. They override the estimates everywhere. |
 
+The **ATK ⇄ DEF switch** in the header (or the <kbd>S</kbd> key) sets the side for every tab: the Strats tab shows only that side's plan plus a short "expect the enemy at" summary, and the matrix, ban advisor, synergy builder and operator list all follow it. Each side keeps its own lineup in the Synergy Builder.
+
 The ban bar at the top applies to every tab, and all state is saved in `localStorage`.
 
 ## Deploy to GitHub Pages

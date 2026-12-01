@@ -6,7 +6,7 @@ A static website for planning Rainbow Six Siege strats. It covers every bombsite
 
 | Tab | What it does |
 |---|---|
-| **Game** | Live match helper. Pick the **map**, your **starting side**, **your bans** (top 3 recommendations to tap) and the **opponent's bans**, then the **bombsite**: on defense the best sites ranked for these bans, on attack the site you're hitting, or "unknown" with each site's likelihood. You get the full round plan with substitutes for banned operators. A round tracker swaps sides automatically (every 3 rounds by default, adjustable) and remembers your site for each side. The four game bans drive the ban bar, so every other tab adapts. |
+| **Game** | Live match helper. Pick the **map**, set **your side** with the big ATK ⇄ DEF toggle, add **your bans** and the **opponent's bans** (up to 3 per box; tap a recommendation to ban it, tap a banned operator to unban it), then the **bombsite**: on defense the best sites ranked for these bans, on attack the site you're hitting, or "unknown" with each site's likelihood. You get the full plan with substitutes for banned operators, and your site is remembered for each side. The game bans drive the ban bar, so every tab adapts. |
 | **Strats** | 15 maps × 4 bombsites = 60 sites. Each site shows the **best attacking side** (with a suggested spawn where known) and the **best defensive positions** (key spot first, who plays it, what it holds; a banned operator in a position is flagged with a substitute). Each site also has an attack execute (5-op lineup with jobs, steps, plant spot, flex picks, defenders to fear) and a defense setup (5-op lineup, setup, reinforcements, tips, attackers to fear). Banned operators are swapped for their best substitute automatically, and the lineup synergy score updates. |
 | **Pick-Win Matrix** | Scatter of pick rate vs win rate per side, globally, per map, or per bombsite. Quadrants: **Meta picks** (high/high), **Hidden gems** (low pick, high win), **Overrated / comfort** (high pick, low win), **Niche / avoid**. With "Apply bans & synergies" on, an operator loses value when its synergy partners are banned and gains value when the operators that counter it are banned. |
 | **Ban Advisor** | Pick a map and a side. **Attacking:** choose a bombsite, or **No bombsite** (the usual case at ban phase); "No bombsite" weights every site by how likely the defense is to play it. **Defending:** the tool ranks the **best bombsites to defend** under the current bans, then recommends attacker bans that protect those sites. It always suggests both bans (1 attacker + 1 defender) and explains why. |
@@ -16,7 +16,7 @@ A static website for planning Rainbow Six Siege strats. It covers every bombsite
 
 The **ATK ⇄ DEF switch** in the header (or the <kbd>S</kbd> key) sets the side for every tab and fades the theme between red (attack) and blue (defense): the Strats tab shows only that side's plan plus a short "expect the enemy at" summary, and the matrix, ban advisor, synergy builder and operator list all follow it. Each side keeps its own lineup in the Synergy Builder.
 
-The ban bar at the top applies to every tab, and all state is saved in `localStorage`.
+The ban bar at the top applies to every tab. Tap a banned operator to unban it; below it are one-click ban recommendations for the map (and site) you're looking at. In ATK mode it suggests defenders to ban, in DEF mode attackers. Each side allows up to 3 bans. All state is saved in `localStorage`.
 
 ## Deploy to GitHub Pages
 

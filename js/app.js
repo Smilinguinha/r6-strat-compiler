@@ -41,7 +41,7 @@ const defaults = {
   banMap: 'bank', banSite: 'none', banDefSite: 'auto',
   lineup: [], luSite: '',
   opsAll: false, opsSort: 'tier',
-  game: {map: null, start: 'atk', round: 1, swapEvery: 3, myAtk: '', myDef: '', oppAtk: '', oppDef: '', site: {atk: '', def: ''}}
+  game: {map: null, start: 'atk', round: 1, swapEvery: 3, myAtk: [], myDef: [], oppAtk: [], oppDef: [], site: {atk: '', def: ''}}
 };
 const store = (() => { try { const t = '__r6'; localStorage.setItem(t, t); localStorage.removeItem(t); return localStorage; } catch { const m = {}; return {getItem: k => m[k] ?? null, setItem: (k, v) => { m[k] = String(v); }}; } })();
 let S = Object.assign({}, defaults, safeParse(store.getItem(KEY)));
@@ -112,26 +112,57 @@ function opChip(n, opts = {}){
   const o = OP[n]; if (!o) return `<span class="op">${esc(n)}</span>`;
   const cls = ['op', o.s, banned(n) && !opts.noBan ? 'banned' : '', opts.big ? 'big' : '', opts.cls || ''].join(' ');
   const act = opts.action || 'op-info';
-  return `<span class="${cls}" data-action="${act}" data-op="${esc(n)}" title="${esc(o.g)} · ${sideName(o.s)} · Tier ${o.t}">
+  return `<span class="${cls}" data-action="${act}" data-op="${esc(n)}" ${opts.attrs || ''} title="${esc(opts.title || `${o.g} · ${sideName(o.s)} · Tier ${o.t}`)}">
     <span class="ini">${esc(initials(n))}${opThumb(n)}</span><span class="nm">${esc(n)}</span>${opts.badge || ''}${opts.x ? '<span class="x">×</span>' : ''}</span>`;
 }
 
 /* ============================================================
  * Ban bar
  * ============================================================ */
+/* Max bans per side. During a game the bar edits your game bans (myAtk/myDef), which cap at GAME_BAN_MAX each. */
+const BAN_CAP = 3;
+const banSlotFor = n => OP[n].s === 'atk' ? 'myAtk' : 'myDef';
+function sideFull(side){
+  return S.game.map ? S.game[side === 'atk' ? 'myAtk' : 'myDef'].length >= GAME_BAN_MAX
+                    : S.banned.filter(x => OP[x].s === side).length >= BAN_CAP;
+}
+const canBan = n => !!OP[n] && !banned(n) && !sideFull(OP[n].s);
+/* What the recommendations are for: the map (and site, if one is open) of the current tab. */
+function banContext(){
+  const t = currentTab();
+  const map = MAP[(t === 'game' && S.game.map) || mapForTab(t) || S.map] || MAP[S.map] || MAPS[0];
+  let site = null;
+  if (t === 'strats' && SITE[S.site]) site = SITE[S.site];
+  if (t === 'game' && S.game.map && SITE[S.game.site[S.side]]) site = SITE[S.game.site[S.side]];
+  return {map, site};
+}
 function renderBanBar(){
   $('#banChips').innerHTML = S.banned.length
-    ? S.banned.map(n => opChip(n, {x:true, noBan:true, action:'unban'})).join('')
-    : '<span class="dim small">No operators banned — add bans to see strats adapt.</span>';
+    ? S.banned.map(n => opChip(n, {x:true, noBan:true, action:'unban', title:`${n} is banned · click to unban`})).join('')
+    : '<span class="dim small">No operators banned — tap a recommendation or type a name.</span>';
   const a = S.banned.filter(n => OP[n].s === 'atk').length, d = S.banned.length - a;
-  $('#banCount').textContent = `${a} ATK · ${d} DEF ${S.banned.length > 4 ? '(ranked allows 4)' : ''}`;
+  $('#banCount').textContent = S.game.map ? `${a} ATK · ${d} DEF · game bans` : `ATK ${a}/${BAN_CAP} · DEF ${d}/${BAN_CAP}`;
   $('#opList').innerHTML = OPS.filter(o => !banned(o.n)).map(o => `<option value="${esc(o.n)}">${sideName(o.s)}</option>`).join('');
+  // ATK mode: ban defenders (helps your attack). DEF mode: ban attackers (protects your defense).
+  const banSide = other(S.side), {map, site} = banContext(), full = sideFull(banSide);
+  const rec = (site ? rankBans(banSide, [site], [1])
+    : banSide === 'def' ? rankBans('def', map.sites, map.sites.map(s => s.pop))
+    : rankBans('atk', bestDefSites(map).slice(0, 2).map(r => r.s), [2, 1])).slice(0, 3);
+  $('#banRec').innerHTML = `<span class="small muted">Ban ${banSide === 'def' ? 'a defender' : 'an attacker'} · ${esc(map.n)}${site ? ` ${esc(site.f)}` : ''}</span>
+    <div class="quick">${rec.map(x => `<button class="qbtn" data-action="ban" data-op="${esc(x.n)}" ${full ? 'disabled' : ''}
+      title="${esc(full ? `Max ${BAN_CAP} ${sideName(banSide).toLowerCase()} bans — unban one first` : 'Ban · ' + (x.why.join(' · ') || 'general meta value'))}">${opThumb(x.n) ? `<span class="qi">${opThumb(x.n)}</span>` : ''}${esc(x.n)} <span class="dim">${x.v.toFixed(1)}</span></button>`).join('')}</div>`;
 }
 function toggleBan(n, force){
   if (!OP[n]) return;
   const on = force ?? !banned(n);
-  S.banned = S.banned.filter(x => x !== n);
-  if (on) S.banned.push(n);
+  if (on && !canBan(n)) return;
+  if (S.game.map){
+    if (on) addGameBan(banSlotFor(n), n);
+    else BAN_SLOTS.forEach(k => removeGameBan(k, n));
+  } else {
+    S.banned = S.banned.filter(x => x !== n);
+    if (on) S.banned.push(n);
+  }
   save(); renderBanBar(); render();
 }
 $('#banInput').addEventListener('change', e => {
@@ -140,7 +171,7 @@ $('#banInput').addEventListener('change', e => {
   if (hit) toggleBan(hit.n, true);
   e.target.value = '';
 });
-$('#banClear').addEventListener('click', () => { S.banned = []; save(); renderBanBar(); render(); });
+$('#banClear').addEventListener('click', () => { if (S.game.map) BAN_SLOTS.forEach(k => { S.game[k] = []; }); S.banned = []; save(); renderBanBar(); render(); });
 
 /* ============================================================
  * Global side switch (Attack ⇄ Defense) — drives every tab
@@ -156,8 +187,6 @@ function renderSideSwitch(){
 function setSide(side){
   if (side !== 'atk' && side !== 'def' || side === S.side) return;
   const y = window.scrollY;
-  // In a game, flipping the side means "we're on the other side this round": flip the starting side.
-  if (currentTab() === 'game' && S.game.map) S.game.start = other(S.game.start);
   S.side = side; save();
   document.body.classList.add('theme-anim'); // red ↔ grey ↔ blue fade; added here so page load doesn't animate
   renderSideSwitch(); render();
@@ -182,6 +211,7 @@ function render(){
   $('#view').innerHTML = VIEWS[t]();
   afterRender[t] && afterRender[t]();
   updateMapBg(t);
+  renderBanBar();
 }
 
 /* Blurred, desaturated art of the map you're looking at, behind everything.
@@ -652,15 +682,21 @@ function viewLineup(){
 /* ============================================================
  * Game mode: map → side → bans → bombsite → round plan
  * ============================================================ */
-function gameSideFor(g, round){
-  const half = Math.floor((round - 1) / Math.max(1, g.swapEvery));
-  return half % 2 === 0 ? g.start : other(g.start);
-}
 /* Game bans ARE the ban bar while a game is running, so every tab adapts. */
+const BAN_SLOTS = ['myAtk', 'myDef', 'oppAtk', 'oppDef'];
+const GAME_BAN_MAX = 3; // per slot
+const gameBans = g => BAN_SLOTS.flatMap(k => g[k] || []);
 function applyGameBans(){
-  const g = S.game;
-  S.banned = [...new Set([g.myAtk, g.myDef, g.oppAtk, g.oppDef].filter(n => n && OP[n]))];
+  S.banned = [...new Set(gameBans(S.game).filter(n => OP[n]))];
   renderBanBar();
+}
+function addGameBan(slot, n){
+  const list = S.game[slot];
+  if (!OP[n] || list.length >= GAME_BAN_MAX || gameBans(S.game).includes(n)) return;
+  list.push(n); applyGameBans();
+}
+function removeGameBan(slot, n){
+  S.game[slot] = S.game[slot].filter(x => x !== n); applyGameBans();
 }
 function gameStep(n, title, done, body, aside = ''){
   return `<section class="panel gstep ${done ? 'done' : ''}">
@@ -681,41 +717,36 @@ function viewGame(){
       <span class="mc-name">${esc(m.n)}</span>${m.pro ? '<span class="tag pro">Pro</span>' : ''}</button>`).join('')}</div>`;
   if (!map) return `<div class="game">${gameStep(1, 'Pick the map', false, mapCards)}</div>`;
 
-  const side = gameSideFor(g, g.round);
-  if (S.side !== side){ S.side = side; renderSideSwitch(); }
+  const side = S.side; // the global ATK/DEF switch is your side
 
-  // Scoreboard / round tracker
-  const nextSide = gameSideFor(g, g.round + 1);
+  // Scoreboard
   const board = `<div class="panel scoreboard ${side}">
     <div class="sb-map" style="${MAP_IMG[map.id] ? `--img:url('${esc(absUrl(MAP_IMG[map.id]))}')` : ''}"><span>${esc(map.n)}</span></div>
     <div class="sb-mid">
-      <div class="sb-round">Round <b>${g.round}</b></div>
       <div class="sb-side">You are <b class="${side}">${side === 'atk' ? 'ATTACKING' : 'DEFENDING'}</b></div>
-      <div class="small muted">${nextSide !== side ? `Sides swap after this round` : `Swap every ${g.swapEvery} rounds`}</div>
+      <div class="small muted">Switch side below, in the header, or with <kbd>S</kbd></div>
     </div>
-    <div class="sb-actions">
-      <button class="btn small" data-action="g-round" data-v="-1" ${g.round <= 1 ? 'disabled' : ''}>◀ Prev</button>
-      <button class="btn small primary" data-action="g-round" data-v="1">Next round ▶</button>
-      <button class="btn small" data-action="flip-side" title="Swap sides now (S)">⇄ Swap now</button>
-      <button class="btn small ghost" data-action="g-reset">New game</button>
-    </div></div>`;
+    <div class="sb-actions"><button class="btn big" data-action="g-reset">New game</button></div></div>`;
 
-  // Step 2 — side
-  const sideBody = `<div class="row">
-      <div class="seg">${['atk','def'].map(s => `<button class="${g.start === s ? 'on ' + s : ''}" data-action="g-start" data-v="${s}">Start on ${s === 'atk' ? 'Attack' : 'Defense'}</button>`).join('')}</div>
-      <label class="row small muted">Swap sides every <input type="number" min="1" max="12" value="${g.swapEvery}" data-action="g-swap" class="num"> rounds</label>
-    </div>`;
+  // Step 2 — side: one big ATK ⇄ DEF toggle
+  const sideBody = `<button class="side-switch big" data-action="flip-side" aria-pressed="${side === 'def'}" title="Switch side (S)" aria-label="Switch side, currently ${sideName(side)}">
+      <span class="half ${side === 'atk' ? 'on atk' : ''}">ATK</span><span class="swap" aria-hidden="true">⇄</span><span class="half ${side === 'def' ? 'on def' : ''}">DEF</span></button>`;
 
   // Step 3 — bans
-  const taken = [g.myAtk, g.myDef, g.oppAtk, g.oppDef].filter(Boolean);
+  const taken = gameBans(g);
   const top2 = bestDefSites(map).slice(0, 2).map(r => r.s);
   const recDef = rankBans('def', map.sites, map.sites.map(s => s.pop)).filter(x => !taken.includes(x.n)).slice(0, 3);
   const recAtk = rankBans('atk', top2, [2, 1]).filter(x => !taken.includes(x.n)).slice(0, 3);
-  const quick = (list, slot) => `<div class="quick">${list.map(x => `<button class="qbtn" data-action="g-ban" data-slot="${slot}" data-op="${esc(x.n)}" title="${esc(x.why.join(' · '))}">${opThumb(x.n) ? `<span class="qi">${opThumb(x.n)}</span>` : ''}${esc(x.n)} <span class="dim">${x.v.toFixed(1)}</span></button>`).join('')}</div>`;
-  const banCell = (label, slot, sideOf, val, rec) => `<div class="bancell ${sideOf}">
-      <div class="spread"><span class="small muted">${label}</span>${val ? opChip(val, {noBan:true}) : '<span class="dim small">not set</span>'}</div>
-      ${banSelect('g-ban-sel', sideOf, val, taken).replace('data-action="g-ban-sel"', `data-action="g-ban-sel" data-slot="${slot}"`)}
-      ${rec ? `<div class="small dim" style="margin-top:6px">Recommended</div>${quick(rec, slot)}` : ''}</div>`;
+  // Each slot: banned operators on top (click to unban), one-click recommendations below, up to GAME_BAN_MAX.
+  const quick = (list, slot, full) => `<div class="quick">${list.map(x => `<button class="qbtn" data-action="g-ban" data-slot="${slot}" data-op="${esc(x.n)}" ${full ? 'disabled' : ''} title="${esc(full ? `Max ${GAME_BAN_MAX} bans — unban one first` : 'Ban · ' + x.why.join(' · '))}">${opThumb(x.n) ? `<span class="qi">${opThumb(x.n)}</span>` : ''}${esc(x.n)} <span class="dim">${x.v.toFixed(1)}</span></button>`).join('')}</div>`;
+  const banCell = (label, slot, sideOf, list, rec) => {
+    const full = list.length >= GAME_BAN_MAX;
+    return `<div class="bancell ${sideOf}">
+      <div class="spread"><span class="small muted">${label}</span><span class="small ${full ? 'muted' : 'dim'}">${list.length}/${GAME_BAN_MAX}</span></div>
+      <div class="gbans">${list.length ? list.map(n => opChip(n, {noBan: true, big: true, x: true, action: 'g-unban', attrs: `data-slot="${slot}"`, title: `${n} is banned · click to unban`})).join('') : '<span class="dim small">No bans yet</span>'}</div>
+      ${full ? '' : banSelect('g-ban-sel', sideOf, '', taken).replace('data-action="g-ban-sel"', `data-action="g-ban-sel" data-slot="${slot}"`).replace('— none —', 'Add a ban…')}
+      ${rec && rec.length ? `<div class="small dim" style="margin-top:8px">Recommended</div>${quick(rec, slot, full)}` : ''}</div>`;
+  };
   const bansBody = `<div class="bangrid">
       <div><h4>Your bans</h4>
         ${banCell('Attacker ban (protects your defense)', 'myAtk', 'atk', g.myAtk, recAtk)}
@@ -724,7 +755,7 @@ function viewGame(){
         ${banCell('Their attacker ban', 'oppAtk', 'atk', g.oppAtk, null)}
         ${banCell('Their defender ban', 'oppDef', 'def', g.oppDef, null)}</div>
     </div>
-    <p class="small dim" style="margin:10px 0 0">These four bans replace the ban bar for this game, so every tab adapts to them.</p>`;
+    <p class="small dim" style="margin:10px 0 0">Click a banned operator to unban it. These bans replace the ban bar for this game, so every tab adapts to them.</p>`;
 
   // Step 4 — bombsite (per side, remembered across swaps)
   const ranked = bestDefSites(map);
@@ -757,14 +788,14 @@ function viewGame(){
     ? `${!chosen ? `<div class="alert info">Site unknown, so this is the plan for the most likely site: <b>${esc(planSite.f)} ${esc(planSite.n)}</b>. Pick the real site in step 4 once you've scouted it.</div>` : ''}${siteDetail(planSite)}`
     : '<p class="muted">Pick a bombsite above to get the round plan.</p>';
 
-  const bansSet = !!(g.myAtk && g.myDef);
+  const bansSet = !!(g.myAtk.length && g.myDef.length);
   return `<div class="game">
     ${board}
     ${gameStep(1, `Map: ${esc(map.n)}`, true, mapCards, '<button class="btn small ghost" data-action="g-toggle" data-v="maps">Change</button>').replace('class="gbody"', `class="gbody ${S.gOpen === 'maps' ? '' : 'collapsed'}"`)}
     ${gameStep(2, 'Your side', true, sideBody)}
-    ${gameStep(3, 'Bans', bansSet && g.oppAtk && g.oppDef, bansBody)}
+    ${gameStep(3, 'Bans', bansSet && g.oppAtk.length && g.oppDef.length, bansBody)}
     ${gameStep(4, side === 'def' ? 'Bombsite to defend' : 'Bombsite to attack', !!SITE[chosen], siteBody)}
-    ${gameStep(5, `Round ${g.round} plan · ${side === 'atk' ? 'Attack' : 'Defense'}`, false, planBody)}
+    ${gameStep(5, `Round plan · ${side === 'atk' ? 'Attack' : 'Defense'}`, false, planBody)}
   </div>`;
 }
 
@@ -799,7 +830,7 @@ function viewOps(){
         <td class="small">${o.r.map(r => esc(R6.ROLES[r] || r)).join(', ')}</td>
         <td class="small">${o.c.slice(0, 6).map(esc).join(', ')}${o.c.length > 6 ? ` +${o.c.length - 6}` : ''}</td>
         <td class="small">${o.alt.map(esc).join(', ')}</td>
-        <td><button class="btn small" data-action="toggle-ban" data-op="${esc(o.n)}">${banned(o.n) ? 'Unban' : 'Ban'}</button></td></tr>`; }).join('')}</tbody>
+        <td><button class="btn small" data-action="toggle-ban" data-op="${esc(o.n)}" ${!banned(o.n) && !canBan(o.n) ? `disabled title="Max ${BAN_CAP} bans for this side"` : ''}>${banned(o.n) ? 'Unban' : 'Ban'}</button></td></tr>`; }).join('')}</tbody>
     </table></div>
     <p class="small dim">* = overridden by your imported data.</p>
   </div>`;
@@ -854,7 +885,7 @@ function showOp(n){
   const usedOn = Object.values(SITE).filter(s => (o.s === 'atk' ? s.a : s.d).core.some(c => c[0] === n));
   $('#modalBody').innerHTML = `
     <div class="spread modal-head"><div class="row">${opChip(n, {big:true, noBan:true})}<span class="tier ${o.t}">${o.t}</span><span class="tag ${o.s}">${sideName(o.s)}</span></div>
-      <button class="btn ${banned(n) ? '' : 'primary'}" data-action="toggle-ban" data-op="${esc(n)}">${banned(n) ? 'Unban' : 'Ban'}</button></div>
+      <button class="btn ${banned(n) ? '' : 'primary'}" data-action="toggle-ban" data-op="${esc(n)}" ${!banned(n) && !canBan(n) ? `disabled title="Max ${BAN_CAP} bans for this side"` : ''}>${banned(n) ? 'Unban' : 'Ban'}</button></div>
     <p class="muted" style="margin:10px 0">${esc(o.g)} · ${o.r.map(r => esc(R6.ROLES[r])).join(', ')}</p>
     <dl class="kv"><dt>Pick / Win</dt><dd>${st.pr.toFixed(1)}% / ${st.wr.toFixed(2)}%${o.ban ? ` · ${o.ban}% ban` : ''}</dd>
       <dt>Synergies</dt><dd>${syn.map(p => `${opChip(p.op)} <span class="small muted">${'★'.repeat(p.v)}</span>`).join(' ') || '—'}</dd>
@@ -878,6 +909,7 @@ document.addEventListener('click', e => {
   switch (a){
     case 'op-info': showOp(op); break;
     case 'unban': toggleBan(op, false); break;
+    case 'ban': toggleBan(op, true); break;
     case 'toggle-ban': toggleBan(op); if (inModal) showOp(op); break;
     case 'close-modal': closeModal(); break;
     case 'pick-map': S.map = id; S.site = null; save(); render(); break;
@@ -902,17 +934,22 @@ document.addEventListener('click', e => {
     case 'g-map': {
       const g = S.game, fresh = g.map !== id;
       g.map = id; S.map = id; S.banMap = id; S.gOpen = '';
-      if (fresh){ g.site = {atk: '', def: ''}; g.round = 1; }
+      if (fresh){
+        g.site = {atk: '', def: ''};
+        // A new game starts from whatever is in the ban bar: those become your bans.
+        if (!gameBans(g).length){
+          g.myAtk = S.banned.filter(n => OP[n].s === 'atk').slice(0, GAME_BAN_MAX);
+          g.myDef = S.banned.filter(n => OP[n].s === 'def').slice(0, GAME_BAN_MAX);
+        }
+        applyGameBans();
+      }
       save(); render(); window.scrollTo(0, 0); break; }
     case 'g-toggle': S.gOpen = S.gOpen === v ? '' : v; save(); render(); break;
-    case 'g-start': S.game.start = v; save(); render(); break;
-    case 'g-ban': S.game[el.dataset.slot] = op; applyGameBans(); save(); render(); break;
-    case 'g-round': {
-      const g = S.game; g.round = Math.max(1, g.round + Number(v));
-      const y = window.scrollY; save(); render(); window.scrollTo(0, Number(v) > 0 ? 0 : y); break; }
+    case 'g-ban': addGameBan(el.dataset.slot, op); save(); render(); break;
+    case 'g-unban': removeGameBan(el.dataset.slot, op); save(); render(); break;
     case 'g-site': S.game.site[S.side] = id; save(); render(); if (id) revealDetail(); break;
     case 'g-reset':
-      S.game = {map: null, start: 'atk', round: 1, swapEvery: S.game.swapEvery || 3, myAtk: '', myDef: '', oppAtk: '', oppDef: '', site: {atk: '', def: ''}};
+      S.game = {map: null, start: 'atk', round: 1, swapEvery: S.game.swapEvery || 3, myAtk: [], myDef: [], oppAtk: [], oppDef: [], site: {atk: '', def: ''}};
       S.banned = []; renderBanBar(); save(); render(); window.scrollTo(0, 0); break;
     case 'ops-sort': S.opsSort = v; save(); render(); break;
     case 'csv-import': { const r = importCSV($('#csvIn').value); render(); $('#csvMsg').textContent = `Imported ${r.ok} operators, skipped ${r.skip} lines.`; break; }
@@ -929,8 +966,7 @@ document.addEventListener('change', e => {
     case 'mx-syn': S.mxSyn = val; break;
     case 'ban-map': S.banMap = val; S.banSite = 'none'; S.banDefSite = 'auto'; break;
     case 'ops-all': S.opsAll = val; break;
-    case 'g-ban-sel': S.game[el.dataset.slot] = val; applyGameBans(); break;
-    case 'g-swap': { const n = parseInt(val, 10); if (n >= 1 && n <= 12) S.game.swapEvery = n; break; }
+    case 'g-ban-sel': if (!val) return; addGameBan(el.dataset.slot, val); break;
     case 'ban-site': S.banSite = val; break;
     case 'ban-defsite': S.banDefSite = val; break;
     case 'lu-load': {
@@ -946,6 +982,8 @@ document.addEventListener('change', e => {
 if (S.side !== 'atk' && S.side !== 'def') S.side = 'atk';
 S.game = Object.assign({}, defaults.game, S.game || {});
 S.game.site = Object.assign({atk: '', def: ''}, S.game.site || {});
+// Ban slots used to hold one name; they now hold a list of up to GAME_BAN_MAX.
+for (const k of BAN_SLOTS) S.game[k] = (Array.isArray(S.game[k]) ? S.game[k] : [S.game[k]]).filter(n => n && OP[n]).slice(0, GAME_BAN_MAX);
 if (S.game.map && !MAP[S.game.map]) S.game.map = null;
 renderSideSwitch();
 renderBanBar();

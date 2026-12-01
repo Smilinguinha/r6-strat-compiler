@@ -41,12 +41,15 @@ const defaults = {
   banMap: 'bank', banSite: 'none', banDefSite: 'auto',
   lineup: [], luSite: '',
   opsAll: false, opsSort: 'tier',
+  enemy: {atk: [], def: []}, cMap: 'bank', cSite: 'any',
   game: {map: null, start: 'atk', round: 1, swapEvery: 3, myAtk: [], myDef: [], oppAtk: [], oppDef: [], site: {atk: '', def: ''}}
 };
 const store = (() => { try { const t = '__r6'; localStorage.setItem(t, t); localStorage.removeItem(t); return localStorage; } catch { const m = {}; return {getItem: k => m[k] ?? null, setItem: (k, v) => { m[k] = String(v); }}; } })();
 let S = Object.assign({}, defaults, safeParse(store.getItem(KEY)));
 S.banned = (S.banned || []).filter(n => OP[n]);
 S.lineup = (S.lineup || []).filter(n => OP[n]);
+S.enemy = {atk: ((S.enemy || {}).atk || []).filter(n => OP[n]), def: ((S.enemy || {}).def || []).filter(n => OP[n])};
+if (!MAP[S.cMap]) S.cMap = S.map || 'bank';
 if (!MAP[S.map]) S.map = 'bank';
 if (!MAP[S.banMap]) S.banMap = 'bank';
 function safeParse(t){ try { return JSON.parse(t) || {}; } catch { return {}; } }
@@ -133,6 +136,7 @@ function banContext(){
   const map = MAP[(t === 'game' && S.game.map) || mapForTab(t) || S.map] || MAP[S.map] || MAPS[0];
   let site = null;
   if (t === 'strats' && SITE[S.site]) site = SITE[S.site];
+  if (t === 'counter' && SITE[S.cSite] && SITE[S.cSite].map === map) site = SITE[S.cSite];
   if (t === 'game' && S.game.map && SITE[S.game.site[S.side]]) site = SITE[S.game.site[S.side]];
   return {map, site};
 }
@@ -203,7 +207,7 @@ document.addEventListener('keydown', e => {
 /* ============================================================
  * Router
  * ============================================================ */
-const VIEWS = {game: viewGame, strats: viewStrats, matrix: viewMatrix, bans: viewBans, lineup: viewLineup, ops: viewOps, data: viewData};
+const VIEWS = {game: viewGame, strats: viewStrats, counter: viewCounter, matrix: viewMatrix, bans: viewBans, lineup: viewLineup, ops: viewOps, data: viewData};
 function currentTab(){ const t = location.hash.slice(1); return VIEWS[t] ? t : 'strats'; }
 function render(){
   const t = currentTab();
@@ -223,6 +227,7 @@ function mapForTab(t){
   if (t === 'game') return S.game.map || bgMap;
   if (t === 'strats') return S.map;
   if (t === 'bans') return S.banMap;
+  if (t === 'counter') return S.cMap;
   if (t === 'matrix') return S.mxMap !== 'all' ? S.mxMap : bgMap;
   if (t === 'lineup' && S.luSite && SITE[S.luSite]) return SITE[S.luSite].map.id;
   return bgMap;
@@ -680,6 +685,106 @@ function viewLineup(){
 }
 
 /* ============================================================
+ * Counter-pick: enter their comp, get the operators that beat it.
+ * ATK mode: their defenders → your attackers. DEF mode: their attackers → your defenders.
+ * ============================================================ */
+const COMP_MAX = 5;
+function counterScore(n, comp, site){
+  const o = OP[n]; let v = metaWeight(n) * 0.4; const why = [];
+  const hits = comp.filter(e => o.c.includes(e));
+  if (hits.length){ v += 2.2 * hits.length; why.push(`counters ${hits.join(', ')}`); }
+  const hurt = comp.filter(e => OP[e].c.includes(n));
+  if (hurt.length){ v -= 1.6 * hurt.length; why.push(`countered by ${hurt.join(', ')}`); }
+  if (o.s === 'atk'){
+    // what their comp leans on, beyond direct hard counters
+    const roles = comp.flatMap(e => OP[e].r), cnt = (...rs) => roles.filter(r => rs.includes(r)).length;
+    const roam = cnt('roam');
+    if (roam >= 2 && o.r.some(r => r === 'antiroam' || r === 'flankwatch')){ v += 0.6 * roam; why.push(`${roam} roamers to deal with`); }
+    const util = cnt('trap', 'denial', 'antiproj');
+    if (util >= 2 && o.r.includes('utilityclear')){ v += 0.5 * util; why.push('clears their utility'); }
+    const lock = cnt('sitelock', 'antibreach');
+    if (lock >= 2 && o.r.includes('softbreach')){ v += 0.5; why.push('opens vertical play vs a locked site'); }
+  }
+  if (site){
+    const plan = o.s === 'atk' ? site.a : site.d;
+    if (plan.core.some(c => c[0] === n)){ v += 1.2; why.push('core on this site'); }
+    else if (plan.flex.includes(n)){ v += 0.5; why.push('flex on this site'); }
+  }
+  return {n, v, why, hits};
+}
+/* Greedy 5-stack: counter value, with diminishing returns for an enemy already answered,
+ * plus role coverage and synergy with the picks so far. */
+function counterLineup(side, comp, site){
+  const pool = OPS.filter(o => o.s === side && !banned(o.n)).map(o => counterScore(o.n, comp, site));
+  const picked = [];
+  while (picked.length < 5){
+    const names = picked.map(p => p.n), cov = roleCoverage(side, names);
+    const missing = ROLE_REQ[side].filter((_, i) => !cov[i].ok).flatMap(x => x[1]);
+    const answered = new Set(picked.flatMap(p => p.hits));
+    let best = null;
+    for (const c of pool){
+      if (names.includes(c.n)) continue;
+      let v = c.v - 1.1 * c.hits.filter(h => answered.has(h)).length;
+      const why = [...c.why];
+      if (OP[c.n].r.some(r => missing.includes(r))){ v += 1.5; why.push('fills a missing role'); }
+      names.forEach(m => { const s = synergyOf(c.n, m); if (s){ v += s.v * 0.8; why.push(`synergy with ${m}`); } if (antiOf(c.n, m)){ v -= 2; why.push(`clashes with ${m}`); } });
+      if (!best || v > best.v) best = {n: c.n, v, why, hits: c.hits};
+    }
+    if (!best) break;
+    picked.push(best);
+  }
+  const answered = new Set(picked.flatMap(p => p.hits));
+  return {picked, unanswered: comp.filter(e => !answered.has(e))};
+}
+function viewCounter(){
+  const side = S.side, enemy = other(side);
+  const comp = (S.enemy[side] || []).filter(n => OP[n] && OP[n].s === enemy).slice(0, COMP_MAX);
+  const map = MAP[S.cMap] || MAP[S.map] || MAPS[0];
+  const site = SITE[S.cSite] && SITE[S.cSite].map === map ? SITE[S.cSite] : null;
+  const them = enemy === 'def' ? 'defenders' : 'attackers', us = side === 'atk' ? 'attackers' : 'defenders';
+
+  const head = `<div class="panel">
+    <div class="spread"><div><h2>Counter-pick · ${side === 'atk' ? 'your attack vs their defense' : 'your defense vs their attack'}</h2>
+      <p class="muted" style="margin:4px 0 0">Add the ${them} you've seen (drones, cams, killfeed, last round). You get the ${us} that beat that comp and a full lineup. Switch ATK ⇄ DEF to flip it.</p></div>
+      <div class="row">
+        <label class="ctl">Map<select data-action="c-map">${MAPS.map(m => `<option value="${m.id}" ${map.id === m.id ? 'selected' : ''}>${esc(m.n)}</option>`).join('')}</select></label>
+        <label class="ctl">Bombsite<select data-action="c-site"><option value="any">Any site</option>${map.sites.map(s => `<option value="${s.id}" ${site === s ? 'selected' : ''}>${esc(s.f + ' ' + s.n)}</option>`).join('')}</select></label>
+      </div></div>
+    <div class="spread" style="margin-top:14px"><h4>Their ${them} (${comp.length}/${COMP_MAX})</h4>${comp.length ? '<button class="btn small ghost" data-action="c-clear">Clear</button>' : ''}</div>
+    <div class="slots" style="margin-top:8px">${[0,1,2,3,4].map(i => `<div class="s">${comp[i] ? opChip(comp[i], {big: true, x: true, noBan: true, action: 'c-remove', title: `Remove ${comp[i]}`}) : '<span class="dim small">?</span>'}</div>`).join('')}</div>
+    <div class="pool" style="margin-top:12px">${OPS.filter(o => o.s === enemy).map(o => opChip(o.n, {action: 'c-add', cls: comp.includes(o.n) ? 'inlineup' : '', title: banned(o.n) ? `${o.n} is banned` : comp.includes(o.n) ? `Remove ${o.n}` : `Add ${o.n}`})).join('')}</div>
+  </div>`;
+  if (!comp.length) return head + `<div class="panel" style="margin-top:16px"><p class="muted" style="margin:0">Tap the ${them} you've spotted above, even one or two is enough to start.</p></div>`;
+
+  const {picked, unanswered} = counterLineup(side, comp, site);
+  const top = OPS.filter(o => o.s === side && !banned(o.n)).map(o => counterScore(o.n, comp, site)).sort((a, b) => b.v - a.v);
+  const answers = comp.map(e => {
+    const by = OPS.filter(o => o.s === side && o.c.includes(e)).sort((a, b) => metaWeight(b.n) - metaWeight(a.n));
+    return `<div class="ans"><div>${opChip(e, {noBan: true})}</div><div class="ans-by">${by.length
+      ? by.slice(0, 5).map(o => opChip(o.n)).join('') + (by.length > 5 ? `<span class="dim small">+${by.length - 5}</span>` : '')
+      : '<span class="dim small">No direct counter: play around it</span>'}</div></div>`;
+  }).join('');
+  const syn = lineupSynergy(picked.map(p => p.n));
+  return head + `<div class="grid2" style="margin-top:16px">
+    <div class="panel stack">
+      <div class="spread"><h3>Best lineup vs this comp</h3><span class="small muted">synergy ${syn.score.toFixed(1)}</span></div>
+      ${rankList(picked, 5)}
+      ${unanswered.length ? `<div class="alert">Nothing here directly counters <b>${unanswered.map(esc).join(', ')}</b>. Play around ${unanswered.length > 1 ? 'them' : 'it'}.</div>` : `<div class="alert info">Every ${them.slice(0, -1)} you've seen has an answer in this lineup.</div>`}
+      <div class="row"><button class="btn small primary" data-action="c-to-lineup" data-ops="${esc(picked.map(p => p.n).join(','))}">Open in Synergy Builder</button></div>
+    </div>
+    <div class="panel stack">
+      <h3>Top counter-picks</h3>
+      <p class="muted small" style="margin:0">Each operator on its own, banned ones skipped.${site ? ` Weighted for ${esc(site.f + ' ' + site.n)}.` : ''}</p>
+      ${rankList(top, 8)}
+    </div>
+  </div>
+  <div class="panel" style="margin-top:16px">
+    <h3>Answers to each of their ${them}</h3>
+    <div class="answers" style="margin-top:10px">${answers}</div>
+  </div>`;
+}
+
+/* ============================================================
  * Game mode: map → side → bans → bombsite → round plan
  * ============================================================ */
 /* Game bans ARE the ban bar while a game is running, so every tab adapts. */
@@ -795,7 +900,7 @@ function viewGame(){
     ${gameStep(2, 'Your side', true, sideBody)}
     ${gameStep(3, 'Bans', bansSet && g.oppAtk.length && g.oppDef.length, bansBody)}
     ${gameStep(4, side === 'def' ? 'Bombsite to defend' : 'Bombsite to attack', !!SITE[chosen], siteBody)}
-    ${gameStep(5, `Round plan · ${side === 'atk' ? 'Attack' : 'Defense'}`, false, planBody)}
+    ${gameStep(5, `Round plan · ${side === 'atk' ? 'Attack' : 'Defense'}`, false, planBody, `<button class="btn small" data-action="c-from-game">Counter their comp →</button>`)}
   </div>`;
 }
 
@@ -910,6 +1015,18 @@ document.addEventListener('click', e => {
     case 'op-info': showOp(op); break;
     case 'unban': toggleBan(op, false); break;
     case 'ban': toggleBan(op, true); break;
+    // ---- Counter-pick ----
+    case 'c-add': {
+      const l = S.enemy[S.side];
+      if (l.includes(op)) S.enemy[S.side] = l.filter(x => x !== op);
+      else if (!banned(op) && l.length < COMP_MAX) l.push(op);
+      save(); render(); break; }
+    case 'c-remove': S.enemy[S.side] = S.enemy[S.side].filter(x => x !== op); save(); render(); break;
+    case 'c-clear': S.enemy[S.side] = []; save(); render(); break;
+    case 'c-to-lineup': {
+      const ops = (el.dataset.ops || '').split(',').filter(n => OP[n]);
+      S.lineup = [...S.lineup.filter(n => OP[n].s !== S.side), ...ops]; save(); location.hash = 'lineup'; break; }
+    case 'c-from-game': S.cMap = S.game.map || S.cMap; S.cSite = S.game.site[S.side] || 'any'; save(); location.hash = 'counter'; break;
     case 'toggle-ban': toggleBan(op); if (inModal) showOp(op); break;
     case 'close-modal': closeModal(); break;
     case 'pick-map': S.map = id; S.site = null; save(); render(); break;
@@ -966,6 +1083,8 @@ document.addEventListener('change', e => {
     case 'mx-syn': S.mxSyn = val; break;
     case 'ban-map': S.banMap = val; S.banSite = 'none'; S.banDefSite = 'auto'; break;
     case 'ops-all': S.opsAll = val; break;
+    case 'c-map': S.cMap = val; S.cSite = 'any'; break;
+    case 'c-site': S.cSite = val; break;
     case 'g-ban-sel': if (!val) return; addGameBan(el.dataset.slot, val); break;
     case 'ban-site': S.banSite = val; break;
     case 'ban-defsite': S.banDefSite = val; break;

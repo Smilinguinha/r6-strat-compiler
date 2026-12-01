@@ -331,6 +331,11 @@ tr:hover td{background:var(--panel2)}
 /* lineup builder */
 .pool{display:flex;flex-wrap:wrap;gap:6px}
 .pool .op.inlineup{outline:2px solid var(--signal)}
+/* counter-pick: answers per enemy operator */
+.answers{display:grid;gap:6px}
+.ans{display:grid;grid-template-columns:150px 1fr;gap:10px;align-items:center;padding:6px 8px;border-radius:8px;background:var(--well)}
+.ans-by{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+@media (max-width:720px){.ans{grid-template-columns:1fr}}
 .slots{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
 .slots .s{min-height:64px;border:1px dashed var(--armor);border-radius:9px;display:grid;place-items:center;padding:6px;text-align:center;background:var(--well)}
 .roles{display:flex;flex-wrap:wrap;gap:6px}

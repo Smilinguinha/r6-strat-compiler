@@ -14,7 +14,7 @@ A static website for planning Rainbow Six Siege strats. It covers every bombsite
 | **Operators** | All 78 operators with tier, quadrant, pick/win/ban rate, roles, counters and substitutes. You can sort the table and ban operators from it. |
 | **Data** | Paste real stats (`Operator, pick%, win%`) from R6 Tracker, Siege.gg or your own logs. They override the estimates everywhere. |
 
-The **ATK ⇄ DEF switch** in the header (or the <kbd>S</kbd> key) sets the side for every tab: the Strats tab shows only that side's plan plus a short "expect the enemy at" summary, and the matrix, ban advisor, synergy builder and operator list all follow it. Each side keeps its own lineup in the Synergy Builder.
+The **ATK ⇄ DEF switch** in the header (or the <kbd>S</kbd> key) sets the side for every tab and fades the theme between red (attack) and blue (defense): the Strats tab shows only that side's plan plus a short "expect the enemy at" summary, and the matrix, ban advisor, synergy builder and operator list all follow it. Each side keeps its own lineup in the Synergy Builder.
 
 The ban bar at the top applies to every tab, and all state is saved in `localStorage`.
 
@@ -44,7 +44,7 @@ To run it locally, open `index.html` directly, or run `python -m http.server 876
 | `js/data/maps-1.js` … `maps-4.js` | Maps and bombsites |
 | `js/data/media.js`, `img/` | Operator icons (`img/ops/`) and map art (`img/maps/`), mirrored once from Liquipedia Commons because Liquipedia doesn't allow hotlinking. Game art © Ubisoft. Calypso Casino has no map image yet. |
 | `js/data/positions.js` | Per site: the best attacking side (side, suggested spawn, reason) and the best defensive positions (`[spot, who, what it holds]`; the first entry is the key position) |
-| `css/style.css` | Theme. The palette is defined at the top as CSS variables: Obsidian Black `#0C0D0F`, Gunmetal `#202328`, Armor Grey `#41454D`, Blood Red `#801D26`, Signal Crimson `#E32D40` |
+| `css/style.css` | Theme. The palette is defined at the top as CSS variables: Obsidian Black `#0C0D0F`, Gunmetal `#202328`, Armor Grey `#41454D`. The accent follows the side switch and fades between Blood Red `#801D26` / Signal Crimson `#E32D40` on attack and Deep Tactical Blue `#1D4680` / Signal Blue `#2D80E3` on defense. Attackers are always marked red and defenders blue. |
 
 Site format:
 

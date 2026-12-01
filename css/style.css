@@ -31,7 +31,7 @@
 body[data-side="atk"]{--deep:var(--red-deep); --signal:var(--red); --warn:#F2A3AB}
 body[data-side="def"]{--deep:var(--blue-deep); --signal:var(--blue); --warn:#8FBCF2}
 /* .theme-anim is added after the first paint, so loading the page doesn't fade in from blue. */
-body.theme-anim{transition:--deep .3s ease, --signal .3s ease, --warn .3s ease}
+body.theme-anim{transition:--deep .18s ease, --signal .18s ease, --warn .18s ease}
 /* Kept under prefers-reduced-motion: a colour cross-fade moves nothing on screen. */
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text)}

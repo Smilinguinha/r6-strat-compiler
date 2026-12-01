@@ -106,7 +106,7 @@ function effectiveLineup(core){
 const ICONS = R6.icons || {};
 function opThumb(n){
   const src = ICONS[n];
-  return src ? `<img class="thumb" src="${esc(src)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : '';
+  return src ? `<img class="thumb" src="${esc(src)}" alt="" decoding="async" onerror="this.remove()">` : '';
 }
 function opChip(n, opts = {}){
   const o = OP[n]; if (!o) return `<span class="op">${esc(n)}</span>`;

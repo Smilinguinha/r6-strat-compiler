@@ -9,7 +9,7 @@
 :root{
   --obsidian:#0C0D0F; --gunmetal:#202328; --armor:#41454D; --blood:#801D26; --crimson:#E32D40;
 
-  --bg:var(--obsidian); --panel:var(--gunmetal); --panel2:#2A2D33; --well:#131417;
+  --bg:var(--obsidian); --panel:rgba(32,35,40,.9); --panel2:#2A2D33; --well:rgba(19,20,23,.92);
   --line:#33373E; --line2:var(--armor);
   --text:#ECEDEF; --muted:#A3A7AF; --dim:#6E737C;
   --atk:var(--crimson); --atk-bg:rgba(227,45,64,.14);
@@ -141,6 +141,26 @@ input[type=checkbox]{accent-color:var(--crimson)}
 .op .x{margin-left:2px;color:var(--muted);font-weight:800}
 .op.big{font-size:13px;padding:4px 10px 4px 4px} .op.big .ini{width:24px;height:24px;font-size:11px}
 .sub-arrow{color:var(--crimson);font-weight:800;margin:0 4px}
+
+/* operator thumbnails (initials stay underneath as a fallback) */
+.op .ini{position:relative;overflow:hidden;flex:0 0 auto}
+.op .ini .thumb{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:1px;background:#E4E6E9;border-radius:50%}
+/* Liquipedia icons are dark-on-transparent, so they sit on a light disc with a side-coloured ring */
+.op.atk .ini:has(.thumb){box-shadow:0 0 0 2px var(--crimson)}
+.op.def .ini:has(.thumb){box-shadow:0 0 0 2px var(--armor)}
+.op.banned .ini .thumb{filter:grayscale(1) brightness(.6)}
+.op.big .ini{width:26px;height:26px}
+.op.row-item .ini{width:24px;height:24px}
+
+/* map art background: blurred + desaturated, cross-fades per map */
+.map-bg{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
+.map-bg-layer{position:absolute;inset:-60px;background-size:cover;background-position:center;
+  filter:blur(12px) grayscale(1) brightness(.7) contrast(1.1);opacity:0;transition:opacity .7s ease}
+.map-bg-layer.on{opacity:.85}
+.map-bg::after{content:"";position:absolute;inset:0;
+  background:radial-gradient(ellipse 130% 90% at 50% 10%, rgba(12,13,15,.35), rgba(12,13,15,.8) 80%),
+             linear-gradient(180deg, rgba(128,29,38,.10), transparent 35%)}
+@media (prefers-reduced-motion:reduce){.map-bg-layer{transition:none}}
 
 /* clustered operator list: operator + meta state in one unit */
 .oplist{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}

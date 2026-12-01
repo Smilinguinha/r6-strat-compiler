@@ -101,12 +101,18 @@ function effectiveLineup(core){
   });
 }
 
+/* Operator thumbnail (Liquipedia). Initials stay underneath and show if the image fails to load. */
+const ICONS = R6.icons || {};
+function opThumb(n){
+  const src = ICONS[n];
+  return src ? `<img class="thumb" src="${esc(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
+}
 function opChip(n, opts = {}){
   const o = OP[n]; if (!o) return `<span class="op">${esc(n)}</span>`;
   const cls = ['op', o.s, banned(n) && !opts.noBan ? 'banned' : '', opts.big ? 'big' : '', opts.cls || ''].join(' ');
   const act = opts.action || 'op-info';
   return `<span class="${cls}" data-action="${act}" data-op="${esc(n)}" title="${esc(o.g)} · ${sideName(o.s)} · Tier ${o.t}">
-    <span class="ini">${esc(initials(n))}</span><span class="nm">${esc(n)}</span>${opts.badge || ''}${opts.x ? '<span class="x">×</span>' : ''}</span>`;
+    <span class="ini">${esc(initials(n))}${opThumb(n)}</span><span class="nm">${esc(n)}</span>${opts.badge || ''}${opts.x ? '<span class="x">×</span>' : ''}</span>`;
 }
 
 /* ============================================================
@@ -170,6 +176,35 @@ function render(){
   document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('active', a.dataset.tab === t));
   $('#view').innerHTML = VIEWS[t]();
   afterRender[t] && afterRender[t]();
+  updateMapBg(t);
+}
+
+/* Blurred, desaturated art of the map you're looking at, behind everything.
+ * Tabs without a map context keep the last map shown. Cross-fades between two layers. */
+const MAP_IMG = R6.mapImages || {};
+let bgMap = null, bgFront = 0;
+function mapForTab(t){
+  if (t === 'strats') return S.map;
+  if (t === 'bans') return S.banMap;
+  if (t === 'matrix') return S.mxMap !== 'all' ? S.mxMap : bgMap;
+  if (t === 'lineup' && S.luSite && SITE[S.luSite]) return SITE[S.luSite].map.id;
+  return bgMap;
+}
+function updateMapBg(t){
+  const id = mapForTab(t);
+  if (id === bgMap) return;
+  bgMap = id;
+  const layers = document.querySelectorAll('.map-bg-layer');
+  if (layers.length < 2) return;
+  const src = id && MAP_IMG[id];
+  const next = layers[1 - bgFront], cur = layers[bgFront];
+  const show = () => { next.classList.add('on'); cur.classList.remove('on'); bgFront = 1 - bgFront; };
+  if (!src){ next.style.backgroundImage = 'none'; show(); return; }
+  const img = new Image();
+  img.referrerPolicy = 'no-referrer';
+  img.onload = () => { if (bgMap !== id) return; next.style.backgroundImage = `url("${src}")`; show(); };
+  img.onerror = () => { if (bgMap !== id) return; next.style.backgroundImage = 'none'; show(); };
+  img.src = src;
 }
 const afterRender = {};
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });

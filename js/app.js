@@ -188,13 +188,37 @@ function renderSideSwitch(){
   document.body.dataset.side = S.side;
   $('#sideSwitch').innerHTML = sideSwitchHTML(S.side, false);
 }
+/* Point an existing switch at a side; its CSS transitions do the animation. */
+function syncSwitch(el, side){
+  el.dataset.on = side;
+  el.setAttribute('aria-pressed', String(side === 'def'));
+  el.setAttribute('aria-label', `Switch side, currently ${sideName(side)}`);
+  el.querySelector('.half.atk').classList.toggle('on', side === 'atk');
+  el.querySelector('.half.def').classList.toggle('on', side === 'def');
+}
 function setSide(side){
   if (side !== 'atk' && side !== 'def' || side === S.side) return;
   const y = window.scrollY;
   S.side = side; save();
   document.body.classList.add('theme-anim'); // red ↔ grey ↔ blue fade; added here so page load doesn't animate
-  renderSideSwitch(); render();
-  document.querySelectorAll('.side-switch').forEach(el => el.classList.add('anim')); // slide the thumb (only on a real switch)
+  // The header switch is updated in place, so its slide is a real transition (and reverses smoothly mid-way).
+  document.body.dataset.side = side;
+  const head = $('#sideSwitch .side-switch');
+  if (head) syncSwitch(head, side); else renderSideSwitch();
+  // render() rebuilds the view, which would replace the Game tab's big switch. Keep the old element instead,
+  // resume it from where its thumb is right now, then point it at the new side so it slides there.
+  const oldBig = document.querySelector('.side-switch.big');
+  const from = oldBig && [...oldBig.querySelectorAll('.thumb, .swap')].map(e => getComputedStyle(e).transform);
+  render();
+  const newBig = document.querySelector('.side-switch.big');
+  if (oldBig && newBig){
+    newBig.replaceWith(oldBig);
+    const parts = [...oldBig.querySelectorAll('.thumb, .swap')];
+    parts.forEach((e, i) => { e.style.transition = 'none'; e.style.transform = from[i]; });
+    oldBig.offsetWidth; // commit the starting point
+    parts.forEach(e => { e.style.transition = ''; e.style.transform = ''; });
+    syncSwitch(oldBig, side);
+  }
   window.scrollTo(0, y); // stay where you were: flipping should feel instant
 }
 document.addEventListener('keydown', e => {

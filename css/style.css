@@ -73,34 +73,27 @@ button{cursor:pointer}
 
 /* global side switch */
 .side-slot{display:flex;align-items:center}
-/* Two equal halves around the ⇄; one coloured thumb slides between them.
- * The markup is re-rendered on every switch, so the slide is a keyframe animation that
- * only plays when setSide() adds .anim (not on page load or other re-renders). */
-.side-switch{--pad:3px;--swapw:20px;position:relative;display:inline-grid;grid-template-columns:1fr var(--swapw) 1fr;align-items:center;
+/* Two equal halves around the ⇄; one thumb slides between them with real (interruptible) transitions.
+ * The switch elements persist across a side change (see setSide), so the transitions can run.
+ * The thumb is painted with the theme accent, so its colour fades red → grey → blue in step with the page. */
+.side-switch{--pad:3px;--swapw:20px;--ease:cubic-bezier(.4,0,.2,1);--dur:.32s;
+  position:relative;display:inline-grid;grid-template-columns:1fr var(--swapw) 1fr;align-items:center;
   padding:var(--pad);border-radius:999px;background:var(--well);
   border:1px solid var(--armor);font-weight:800;font-size:12px;letter-spacing:.06em;color:var(--muted);transition:border-color .15s}
 .side-switch:hover{border-color:var(--signal)}
 .side-switch:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
 .side-switch .thumb{position:absolute;top:var(--pad);bottom:var(--pad);left:var(--pad);
-  width:calc((100% - 2 * var(--pad) - var(--swapw)) / 2);border-radius:999px;background:var(--atk);
-  box-shadow:0 2px 10px rgba(0,0,0,.35)}
-.side-switch[data-on="def"] .thumb{transform:translateX(calc(100% + var(--swapw)));background:var(--def)}
-.side-switch .half{position:relative;z-index:1;padding:6px 12px;text-align:center}
+  width:calc((100% - 2 * var(--pad) - var(--swapw)) / 2);border-radius:999px;background:var(--signal);
+  box-shadow:0 2px 10px rgba(0,0,0,.35);transform:translateX(0);transition:transform var(--dur) var(--ease);will-change:transform}
+.side-switch[data-on="def"] .thumb{transform:translateX(calc(100% + var(--swapw)))}
+.side-switch .half{position:relative;z-index:1;padding:6px 12px;text-align:center;transition:color var(--dur) var(--ease)}
 .side-switch .half.on{color:#fff}
-.side-switch .swap{position:relative;z-index:1;color:var(--dim);font-size:14px;text-align:center;display:inline-block}
+.side-switch .swap{position:relative;z-index:1;color:var(--dim);font-size:14px;text-align:center;display:inline-block;
+  transition:transform var(--dur) var(--ease)}
+.side-switch[data-on="def"] .swap{transform:rotate(180deg)}
 .side-switch.big{--pad:5px;--swapw:40px;font-size:20px;letter-spacing:.08em}
 .side-switch.big .half{padding:14px 40px;min-width:120px}
 .side-switch.big .swap{font-size:22px}
-.side-switch.anim[data-on="def"] .thumb{animation:sw-to-def .28s cubic-bezier(.22,.8,.3,1)}
-.side-switch.anim[data-on="atk"] .thumb{animation:sw-to-atk .28s cubic-bezier(.22,.8,.3,1)}
-.side-switch.anim .half.on{animation:sw-text-in .28s ease}
-.side-switch.anim .half:not(.on){animation:sw-text-out .28s ease}
-.side-switch.anim .swap{animation:sw-spin .28s cubic-bezier(.22,.8,.3,1)}
-@keyframes sw-to-def{from{transform:translateX(0);background:var(--atk)}to{transform:translateX(calc(100% + var(--swapw)));background:var(--def)}}
-@keyframes sw-to-atk{from{transform:translateX(calc(100% + var(--swapw)));background:var(--def)}to{transform:translateX(0);background:var(--atk)}}
-@keyframes sw-text-in{from{color:var(--muted)}to{color:#fff}}
-@keyframes sw-text-out{from{color:#fff}to{color:var(--muted)}}
-@keyframes sw-spin{from{transform:rotate(-180deg)}to{transform:rotate(0)}}
 kbd{font:11px ui-monospace,Consolas,monospace;padding:1px 5px;border:1px solid var(--armor);border-bottom-width:2px;border-radius:4px;background:var(--well);color:var(--text)}
 
 /* single-side site detail */

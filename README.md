@@ -43,7 +43,7 @@ To run it locally, open `index.html` directly, or run `python -m http.server 876
 |---|---|
 | `js/data/operators.js` | Operators (tier, pick/win estimates, ban rate, roles, counters, substitutes), synergy pairs and anti-synergies |
 | `js/data/maps-1.js` … `maps-4.js` | Maps and bombsites |
-| `js/data/media.js`, `img/` | Operator icons (`img/ops/`) and map art (`img/maps/`), mirrored once from Liquipedia Commons because Liquipedia doesn't allow hotlinking. Game art © Ubisoft. Calypso Casino has no map image yet. |
+| `js/data/media.js`, `img/` | Operator icons (`img/ops/`) and map art (`img/maps/`), mirrored once from Liquipedia Commons because Liquipedia doesn't allow hotlinking. Game art © Ubisoft. Calypso Casino's art is from Ubisoft's official map page. |
 | `js/data/positions.js` | Per site: the best attacking side (side, suggested spawn, reason) and the best defensive positions (`[spot, who, what it holds]`; the first entry is the key position) |
 | `css/style.css` | Theme. The palette is defined at the top as CSS variables: Obsidian Black `#0C0D0F`, Gunmetal `#202328`, Armor Grey `#41454D`. The accent follows the side switch and fades between Blood Red `#801D26` / Signal Crimson `#E32D40` on attack and Deep Tactical Blue `#1D4680` / Signal Blue `#2D80E3` on defense. Attackers are always marked red and defenders blue. |
 

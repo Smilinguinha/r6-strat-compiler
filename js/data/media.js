@@ -98,5 +98,6 @@ R6.mapImages = {
  "coastline": "img/maps/coastline.jpg",
  "oregon": "img/maps/oregon.jpg",
  "kanal": "img/maps/kanal.jpg",
- "outback": "img/maps/outback.jpg"
+ "outback": "img/maps/outback.jpg",
+ "casino": "img/maps/casino.jpg"
 };

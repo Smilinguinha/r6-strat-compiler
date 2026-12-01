@@ -73,17 +73,34 @@ button{cursor:pointer}
 
 /* global side switch */
 .side-slot{display:flex;align-items:center}
-.side-switch{display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:999px;background:var(--well);
+/* Two equal halves around the ⇄; one coloured thumb slides between them.
+ * The markup is re-rendered on every switch, so the slide is a keyframe animation that
+ * only plays when setSide() adds .anim (not on page load or other re-renders). */
+.side-switch{--pad:3px;--swapw:20px;position:relative;display:inline-grid;grid-template-columns:1fr var(--swapw) 1fr;align-items:center;
+  padding:var(--pad);border-radius:999px;background:var(--well);
   border:1px solid var(--armor);font-weight:800;font-size:12px;letter-spacing:.06em;color:var(--muted);transition:border-color .15s}
 .side-switch:hover{border-color:var(--signal)}
 .side-switch:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
-.side-switch .half{padding:6px 12px;border-radius:999px;transition:background .15s,color .15s}
-.side-switch .half.on.atk{background:var(--atk);color:#fff}
-.side-switch .half.on.def{background:var(--def);color:#fff}
-.side-switch .swap{color:var(--dim);font-size:14px;padding:0 2px}
-.side-switch.big{padding:5px;font-size:20px;letter-spacing:.08em}
-.side-switch.big .half{padding:14px 40px;min-width:120px;text-align:center}
-.side-switch.big .swap{font-size:22px;padding:0 6px}
+.side-switch .thumb{position:absolute;top:var(--pad);bottom:var(--pad);left:var(--pad);
+  width:calc((100% - 2 * var(--pad) - var(--swapw)) / 2);border-radius:999px;background:var(--atk);
+  box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.side-switch[data-on="def"] .thumb{transform:translateX(calc(100% + var(--swapw)));background:var(--def)}
+.side-switch .half{position:relative;z-index:1;padding:6px 12px;text-align:center}
+.side-switch .half.on{color:#fff}
+.side-switch .swap{position:relative;z-index:1;color:var(--dim);font-size:14px;text-align:center;display:inline-block}
+.side-switch.big{--pad:5px;--swapw:40px;font-size:20px;letter-spacing:.08em}
+.side-switch.big .half{padding:14px 40px;min-width:120px}
+.side-switch.big .swap{font-size:22px}
+.side-switch.anim[data-on="def"] .thumb{animation:sw-to-def .28s cubic-bezier(.22,.8,.3,1)}
+.side-switch.anim[data-on="atk"] .thumb{animation:sw-to-atk .28s cubic-bezier(.22,.8,.3,1)}
+.side-switch.anim .half.on{animation:sw-text-in .28s ease}
+.side-switch.anim .half:not(.on){animation:sw-text-out .28s ease}
+.side-switch.anim .swap{animation:sw-spin .28s cubic-bezier(.22,.8,.3,1)}
+@keyframes sw-to-def{from{transform:translateX(0);background:var(--atk)}to{transform:translateX(calc(100% + var(--swapw)));background:var(--def)}}
+@keyframes sw-to-atk{from{transform:translateX(calc(100% + var(--swapw)));background:var(--def)}to{transform:translateX(0);background:var(--atk)}}
+@keyframes sw-text-in{from{color:var(--muted)}to{color:#fff}}
+@keyframes sw-text-out{from{color:#fff}to{color:var(--muted)}}
+@keyframes sw-spin{from{transform:rotate(-180deg)}to{transform:rotate(0)}}
 kbd{font:11px ui-monospace,Consolas,monospace;padding:1px 5px;border:1px solid var(--armor);border-bottom-width:2px;border-radius:4px;background:var(--well);color:var(--text)}
 
 /* single-side site detail */
@@ -424,8 +441,8 @@ code{background:var(--well);border:1px solid var(--line);border-radius:4px;paddi
   #view table{min-width:720px}
 
   /* game: full-width tap targets */
-  .side-switch.big{display:flex;width:100%}
-  .side-switch.big .half{flex:1 1 0;min-width:0;padding:14px 0}
+  .side-switch.big{display:grid;width:100%}
+  .side-switch.big .half{min-width:0;padding:14px 0}
   .sb-actions .btn.big{width:100%}
 
   /* modal becomes a bottom sheet */

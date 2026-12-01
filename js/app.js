@@ -180,13 +180,13 @@ $('#banClear').addEventListener('click', () => { if (S.game.map) BAN_SLOTS.forEa
 /* ============================================================
  * Global side switch (Attack ⇄ Defense) — drives every tab
  * ============================================================ */
+function sideSwitchHTML(side, big){
+  return `<button class="side-switch${big ? ' big' : ''}" data-on="${side}" data-action="flip-side" aria-pressed="${side === 'def'}" title="Switch side (S)" aria-label="Switch side, currently ${sideName(side)}">
+      <span class="thumb" aria-hidden="true"></span><span class="half atk ${side === 'atk' ? 'on' : ''}">ATK</span><span class="swap" aria-hidden="true">⇄</span><span class="half def ${side === 'def' ? 'on' : ''}">DEF</span></button>`;
+}
 function renderSideSwitch(){
-  const atk = S.side === 'atk';
   document.body.dataset.side = S.side;
-  $('#sideSwitch').innerHTML = `
-    <button class="side-switch" data-action="flip-side" aria-pressed="${!atk}" title="Switch side (S)" aria-label="Switch side, currently ${sideName(S.side)}">
-      <span class="half ${atk ? 'on atk' : ''}">ATK</span><span class="swap" aria-hidden="true">⇄</span><span class="half ${atk ? '' : 'on def'}">DEF</span>
-    </button>`;
+  $('#sideSwitch').innerHTML = sideSwitchHTML(S.side, false);
 }
 function setSide(side){
   if (side !== 'atk' && side !== 'def' || side === S.side) return;
@@ -194,6 +194,7 @@ function setSide(side){
   S.side = side; save();
   document.body.classList.add('theme-anim'); // red ↔ grey ↔ blue fade; added here so page load doesn't animate
   renderSideSwitch(); render();
+  document.querySelectorAll('.side-switch').forEach(el => el.classList.add('anim')); // slide the thumb (only on a real switch)
   window.scrollTo(0, y); // stay where you were: flipping should feel instant
 }
 document.addEventListener('keydown', e => {
@@ -834,8 +835,7 @@ function viewGame(){
     <div class="sb-actions"><button class="btn big" data-action="g-reset">New game</button></div></div>`;
 
   // Step 2 — side: one big ATK ⇄ DEF toggle
-  const sideBody = `<button class="side-switch big" data-action="flip-side" aria-pressed="${side === 'def'}" title="Switch side (S)" aria-label="Switch side, currently ${sideName(side)}">
-      <span class="half ${side === 'atk' ? 'on atk' : ''}">ATK</span><span class="swap" aria-hidden="true">⇄</span><span class="half ${side === 'def' ? 'on def' : ''}">DEF</span></button>`;
+  const sideBody = sideSwitchHTML(side, true);
 
   // Step 3 — bans
   const taken = gameBans(g);

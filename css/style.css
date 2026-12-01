@@ -415,6 +415,13 @@ code{background:var(--well);border:1px solid var(--line);border-radius:4px;paddi
 
   table{font-size:12px}
   th,td{padding:6px}
+  /* the operator table scrolls sideways instead of squashing into very tall rows */
+  #view table{min-width:720px}
+
+  /* game: full-width tap targets */
+  .side-switch.big{display:flex;width:100%}
+  .side-switch.big .half{flex:1 1 0;min-width:0;padding:14px 0}
+  .sb-actions .btn.big{width:100%}
 
   /* modal becomes a bottom sheet */
   .modal{padding:0;align-items:end}

@@ -199,7 +199,10 @@ function syncSwitch(el, side){
 function setSide(side){
   if (side !== 'atk' && side !== 'def' || side === S.side) return;
   const y = window.scrollY;
-  S.side = side; save();
+  S.side = side;
+  // Mid-game, the other side has its own bombsite: carry it to the other tabs if one is picked.
+  if (S.game.map && SITE[S.game.site[side]]) syncGameToTabs();
+  save();
   document.body.classList.add('theme-anim'); // red ↔ grey ↔ blue fade; added here so page load doesn't animate
   // The header switch is updated in place, so its slide is a real transition (and reverses smoothly mid-way).
   document.body.dataset.side = side;
@@ -828,6 +831,21 @@ function addGameBan(slot, n){
 function removeGameBan(slot, n){
   S.game[slot] = S.game[slot].filter(x => x !== n); applyGameBans();
 }
+/* The game's map and your bombsite (for the side you're on) drive every other tab:
+ * Strats, Counter-pick, Ban Advisor, Pick-Win Matrix, and the Synergy Builder lineup. */
+function syncGameToTabs(){
+  const g = S.game; if (!MAP[g.map]) return;
+  const id = SITE[g.site[S.side]] && SITE[g.site[S.side]].map.id === g.map ? g.site[S.side] : '';
+  S.map = g.map; S.site = id || null;
+  S.banMap = g.map;
+  if (S.side === 'atk') S.banSite = id || 'none'; else S.banDefSite = id || 'auto';
+  S.mxMap = g.map; S.mxSite = id || 'all';
+  S.cMap = g.map; S.cSite = id || 'any';
+  if (id){
+    const s = SITE[id]; S.luSite = id;
+    S.lineup = [...S.lineup.filter(n => OP[n].s !== S.side), ...effectiveLineup((S.side === 'atk' ? s.a : s.d).core).map(x => x.n).filter(Boolean)];
+  }
+}
 function gameStep(n, title, done, body, aside = ''){
   return `<section class="panel gstep ${done ? 'done' : ''}">
     <div class="spread"><h3><span class="gnum">${done ? '✓' : n}</span>${title}</h3>${aside}</div>
@@ -1074,7 +1092,7 @@ document.addEventListener('click', e => {
     // ---- Game mode ----
     case 'g-map': {
       const g = S.game, fresh = g.map !== id;
-      g.map = id; S.map = id; S.banMap = id; S.gOpen = '';
+      g.map = id; S.gOpen = '';
       if (fresh){
         g.site = {atk: '', def: ''};
         // A new game starts from whatever is in the ban bar: those become your bans.
@@ -1084,11 +1102,11 @@ document.addEventListener('click', e => {
         }
         applyGameBans();
       }
-      save(); render(); window.scrollTo(0, 0); break; }
+      syncGameToTabs(); save(); render(); window.scrollTo(0, 0); break; }
     case 'g-toggle': S.gOpen = S.gOpen === v ? '' : v; save(); render(); break;
     case 'g-ban': addGameBan(el.dataset.slot, op); save(); render(); break;
     case 'g-unban': removeGameBan(el.dataset.slot, op); save(); render(); break;
-    case 'g-site': S.game.site[S.side] = id; save(); render(); if (id) revealDetail(); break;
+    case 'g-site': S.game.site[S.side] = id; syncGameToTabs(); save(); render(); if (id) revealDetail(); break;
     case 'g-reset':
       S.game = {map: null, start: 'atk', round: 1, swapEvery: S.game.swapEvery || 3, myAtk: [], myDef: [], oppAtk: [], oppDef: [], site: {atk: '', def: ''}};
       S.banned = []; renderBanBar(); save(); render(); window.scrollTo(0, 0); break;

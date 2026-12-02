@@ -42,6 +42,7 @@ const defaults = {
   lineup: [], luSite: '',
   opsAll: false, opsSort: 'tier',
   enemy: {atk: [], def: []}, cMap: 'bank', cSite: 'any',
+  queue: null,
   game: {map: null, start: 'atk', round: 1, swapEvery: 3, myAtk: [], myDef: [], oppAtk: [], oppDef: [], site: {atk: '', def: ''}}
 };
 const store = (() => { try { const t = '__r6'; localStorage.setItem(t, t); localStorage.removeItem(t); return localStorage; } catch { const m = {}; return {getItem: k => m[k] ?? null, setItem: (k, v) => { m[k] = String(v); }}; } })();
@@ -50,6 +51,10 @@ S.banned = (S.banned || []).filter(n => OP[n]);
 S.lineup = (S.lineup || []).filter(n => OP[n]);
 S.enemy = {atk: ((S.enemy || {}).atk || []).filter(n => OP[n]), def: ((S.enemy || {}).def || []).filter(n => OP[n])};
 if (!MAP[S.cMap]) S.cMap = S.map || 'bank';
+{ const q = S.queue || {}, five = a => [0,1,2,3,4].map(i => (Array.isArray(a) && OP[a[i]]) ? a[i] : '');
+  S.queue = {map: MAP[q.map] ? q.map : (S.map || 'bank'), site: Object.assign({atk: '', def: ''}, q.site || {}),
+    party: [1,2,3,4,5].includes(q.party) ? q.party : 1, picks: {atk: five((q.picks || {}).atk), def: five((q.picks || {}).def)},
+    active: Number.isInteger(q.active) ? Math.min(4, Math.max(0, q.active)) : 0}; }
 if (!MAP[S.map]) S.map = 'bank';
 if (!MAP[S.banMap]) S.banMap = 'bank';
 function safeParse(t){ try { return JSON.parse(t) || {}; } catch { return {}; } }
@@ -137,6 +142,7 @@ function banContext(){
   let site = null;
   if (t === 'strats' && SITE[S.site]) site = SITE[S.site];
   if (t === 'counter' && SITE[S.cSite] && SITE[S.cSite].map === map) site = SITE[S.cSite];
+  if (t === 'queue') site = queueSite();
   if (t === 'game' && S.game.map && SITE[S.game.site[S.side]]) site = SITE[S.game.site[S.side]];
   return {map, site};
 }
@@ -235,7 +241,7 @@ document.addEventListener('keydown', e => {
 /* ============================================================
  * Router
  * ============================================================ */
-const VIEWS = {game: viewGame, strats: viewStrats, counter: viewCounter, matrix: viewMatrix, bans: viewBans, lineup: viewLineup, ops: viewOps, data: viewData};
+const VIEWS = {game: viewGame, queue: viewQueue, strats: viewStrats, counter: viewCounter, matrix: viewMatrix, bans: viewBans, lineup: viewLineup, ops: viewOps, data: viewData};
 function currentTab(){ const t = location.hash.slice(1); return VIEWS[t] ? t : 'strats'; }
 function render(){
   const t = currentTab();
@@ -256,6 +262,7 @@ function mapForTab(t){
   if (t === 'strats') return S.map;
   if (t === 'bans') return S.banMap;
   if (t === 'counter') return S.cMap;
+  if (t === 'queue') return S.queue.map;
   if (t === 'matrix') return S.mxMap !== 'all' ? S.mxMap : bgMap;
   if (t === 'lineup' && S.luSite && SITE[S.luSite]) return SITE[S.luSite].map.id;
   return bgMap;
@@ -813,6 +820,86 @@ function viewCounter(){
 }
 
 /* ============================================================
+ * Queue: quick pick screen for the side you're on.
+ * Party slots come first (you + your stack), the rest are random teammates.
+ * Autofill picks the empty party slots for the map/site, around everyone already picked.
+ * ============================================================ */
+const EMPTY5 = () => ['', '', '', '', ''];
+function queueSite(){
+  const q = S.queue, s = SITE[q.site[S.side]];
+  return s && s.map.id === q.map ? s : null;
+}
+function queueBest(side, picks, site){
+  const taken = picks.filter(Boolean);
+  const names = taken, cov = roleCoverage(side, names);
+  const missing = ROLE_REQ[side].filter((_, i) => !cov[i].ok).flatMap(x => x[1]);
+  return OPS.filter(o => o.s === side && !banned(o.n) && !taken.includes(o.n)).map(o => {
+    let v = metaWeight(o.n) * 0.6; const why = [];
+    if (site){
+      const plan = side === 'atk' ? site.a : site.d;
+      if (plan.core.some(c => c[0] === o.n)){ v += 2; why.push('core on this site'); }
+      else if (plan.flex.includes(o.n)){ v += 0.8; why.push('flex on this site'); }
+    }
+    names.forEach(m => { const s = synergyOf(o.n, m); if (s){ v += s.v * 1.2; why.push(`synergy with ${m}`); } if (antiOf(o.n, m)){ v -= 2; why.push(`clashes with ${m}`); } });
+    if (o.r.some(r => missing.includes(r))){ v += 1.8; why.push('fills a missing role'); }
+    return {n: o.n, v, why};
+  }).sort((a, b) => b.v - a.v);
+}
+function queueAutofill(){
+  const q = S.queue, side = S.side, picks = q.picks[side], site = queueSite();
+  for (let i = 0; i < q.party; i++){
+    if (picks[i]) continue;
+    const best = queueBest(side, picks, site)[0];
+    if (best) picks[i] = best.n;
+  }
+}
+function viewQueue(){
+  const q = S.queue, side = S.side, picks = q.picks[side];
+  const map = MAP[q.map], site = queueSite();
+  const list = picks.filter(Boolean);
+  const syn = lineupSynergy(list), cov = roleCoverage(side, list);
+  const emptyParty = picks.slice(0, q.party).filter(n => !n).length;
+  const next = emptyParty ? queueBest(side, picks, site).slice(0, 5) : [];
+  const label = i => i === 0 ? 'You' : i < q.party ? `Party ${i + 1}` : 'Random';
+  const slot = (n, i) => `<div class="s qslot ${i < q.party ? 'party' : 'rnd'} ${q.active === i ? 'active' : ''}" data-action="q-slot" data-v="${i}">
+      <span class="qlab">${label(i)}</span>
+      ${n ? opChip(n, {big: true, x: true, noBan: true, action: 'q-clear', attrs: `data-v="${i}"`, title: `Remove ${n}`}) : `<span class="dim small">${i < q.party ? 'pick or autofill' : 'their pick'}</span>`}</div>`;
+  const bannedIn = list.filter(banned);
+  return `<div class="panel">
+    <div class="spread"><div><h2>Queue · ${side === 'atk' ? 'Attack' : 'Defense'}</h2>
+      <p class="muted" style="margin:4px 0 0">Pick the map and site, set your party size, and pick your operators. Autofill picks the rest of your party; add your random teammates' picks when you see them.</p></div>
+      <div class="row">
+        <label class="ctl">Map<select data-action="q-map">${MAPS.map(m => `<option value="${m.id}" ${q.map === m.id ? 'selected' : ''}>${esc(m.n)}</option>`).join('')}</select></label>
+        <label class="ctl">Bombsite<select data-action="q-site"><option value="">${side === 'atk' ? 'Unknown' : 'Any'}</option>${map.sites.map(s => `<option value="${s.id}" ${site === s ? 'selected' : ''}>${esc(s.f + ' ' + s.n)}</option>`).join('')}</select></label>
+      </div></div>
+    <div class="row" style="margin-top:14px;justify-content:space-between">
+      <div class="row"><span class="small muted">Party size</span>
+        <div class="seg">${[1,2,3,4,5].map(k => `<button class="${q.party === k ? 'on ' + side : ''}" data-action="q-party" data-v="${k}">${k}</button>`).join('')}</div></div>
+      <div class="row">
+        <button class="btn primary" data-action="q-auto" ${emptyParty ? '' : 'disabled'}>Autofill party${emptyParty ? ` (${emptyParty})` : ''}</button>
+        <button class="btn ghost" data-action="q-clear-all" ${list.length ? '' : 'disabled'}>Clear</button>
+      </div>
+    </div>
+    <div class="slots" style="margin-top:12px">${picks.map(slot).join('')}</div>
+    ${bannedIn.length ? `<div class="alert" style="margin-top:10px">${bannedIn.map(esc).join(', ')} ${bannedIn.length > 1 ? 'are' : 'is'} banned: tap to remove.</div>` : ''}
+  </div>
+  <div class="grid2" style="margin-top:16px">
+    <div class="panel stack">
+      <div class="spread"><h3>Your team</h3><span class="syn-score">${syn.score.toFixed(1)}</span></div>
+      <div class="roles">${cov.map(c => `<span class="role ${c.ok ? 'ok' : 'miss'}">${c.ok ? '✓' : '✕'} ${esc(c.label)}</span>`).join('')}</div>
+      <div class="syn-pairs">${syn.pairs.map(p => `<div class="p"><b>${esc(p.a)} + ${esc(p.b)}</b> — ${esc(p.why)}</div>`).join('')}
+        ${syn.antis.map(p => `<div class="p anti"><b>${esc(p.a)} + ${esc(p.b)}</b> — ${esc(p.why)}</div>`).join('')}
+        ${!syn.pairs.length && !syn.antis.length ? '<span class="dim small">Pick operators to see synergies.</span>' : ''}</div>
+      ${next.length ? `<h4>Best picks for your party</h4>${rankList(next, 5).replace(/data-action="op-info"/g, 'data-action="q-pick"')}` : ''}
+    </div>
+    <div class="panel">
+      <h4>Operators (tap to put in the ${q.active < q.party ? 'selected party slot' : 'selected random slot'})</h4>
+      <div class="pool" style="margin-top:8px">${OPS.filter(o => o.s === side).map(o => opChip(o.n, {action: 'q-pick', cls: list.includes(o.n) ? 'inlineup' : '', title: banned(o.n) ? `${o.n} is banned` : list.includes(o.n) ? `Remove ${o.n}` : `Pick ${o.n}`})).join('')}</div>
+    </div>
+  </div>`;
+}
+
+/* ============================================================
  * Game mode: map → side → bans → bombsite → round plan
  * ============================================================ */
 /* Game bans ARE the ban bar while a game is running, so every tab adapts. */
@@ -1057,6 +1144,24 @@ document.addEventListener('click', e => {
     case 'op-info': showOp(op); break;
     case 'unban': toggleBan(op, false); break;
     case 'ban': toggleBan(op, true); break;
+    // ---- Queue ----
+    case 'q-party': { const q = S.queue; q.party = Number(v); if (q.active >= q.party && q.picks[S.side].slice(0, q.party).includes('')) q.active = q.picks[S.side].indexOf(''); save(); render(); break; }
+    case 'q-slot': S.queue.active = Number(v); render(); break;
+    case 'q-clear': { const q = S.queue, i = Number(v); q.picks[S.side][i] = ''; q.active = i; save(); render(); break; }
+    case 'q-clear-all': S.queue.picks[S.side] = EMPTY5(); S.queue.active = 0; save(); render(); break;
+    case 'q-auto': queueAutofill(); save(); render(); break;
+    case 'q-pick': {
+      const q = S.queue, p = q.picks[S.side];
+      if (p.includes(op)){ const i = p.indexOf(op); p[i] = ''; q.active = i; save(); render(); break; }
+      if (banned(op)) break;
+      // the selected slot if it's empty, else the first empty party slot, else the first empty slot, else replace the selected one
+      let i = !p[q.active] ? q.active : p.findIndex((n, k) => !n && k < q.party);
+      if (i < 0) i = p.indexOf('');
+      if (i < 0) i = q.active;
+      p[i] = op;
+      const nextEmpty = p.findIndex((n, k) => !n && k < q.party);
+      q.active = nextEmpty >= 0 ? nextEmpty : (p.indexOf('') >= 0 ? p.indexOf('') : i);
+      save(); render(); break; }
     // ---- Counter-pick ----
     case 'c-add': {
       const l = S.enemy[S.side];
@@ -1127,6 +1232,8 @@ document.addEventListener('change', e => {
     case 'ops-all': S.opsAll = val; break;
     case 'c-map': S.cMap = val; S.cSite = 'any'; break;
     case 'c-site': S.cSite = val; break;
+    case 'q-map': S.queue.map = val; S.queue.site = {atk: '', def: ''}; break;
+    case 'q-site': S.queue.site[S.side] = val; break;
     case 'g-ban-sel': if (!val) return; addGameBan(el.dataset.slot, val); break;
     case 'ban-site': S.banSite = val; break;
     case 'ban-defsite': S.banDefSite = val; break;

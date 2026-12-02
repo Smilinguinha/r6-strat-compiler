@@ -348,6 +348,12 @@ tr:hover td{background:var(--panel2)}
 @media (max-width:720px){.ans{grid-template-columns:1fr}}
 .slots{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
 .slots .s{min-height:64px;border:1px dashed var(--armor);border-radius:9px;display:grid;place-items:center;padding:6px;text-align:center;background:var(--well)}
+/* queue slots: party slots solid, random teammates dashed; the selected slot is outlined */
+.qslot{cursor:pointer;align-content:center;gap:4px;position:relative}
+.qslot.party{border-style:solid;border-color:var(--line)}
+.qslot.active{border-color:var(--signal);box-shadow:0 0 0 1px var(--signal) inset}
+.qslot .qlab{font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.qslot.party .qlab{color:var(--muted)} .qslot.active .qlab{color:var(--signal)}
 .roles{display:flex;flex-wrap:wrap;gap:6px}
 .role{font-size:12px;padding:3px 8px;border-radius:6px;background:var(--well);border:1px solid var(--line)}
 .role.ok{border-color:var(--armor);color:var(--text)}
